@@ -283,6 +283,11 @@ function ns.ReadNew(id)
     return Sort(data)
 end
 
+-- Did two sessions hold exactly the same when last looked at?
+function ns.SameRead(a, b)
+    return newest[a] ~= nil and newest[b] ~= nil and Same(newest[a], newest[b])
+end
+
 -- Marks a session's amounts, as ReadNew last saw them, as belonging to a fight
 function ns.MarkRead(id)
     read[id] = newest[id]

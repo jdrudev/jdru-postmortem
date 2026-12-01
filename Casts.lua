@@ -24,7 +24,9 @@ local MAX_EVENTS = 1000
 -- guid is nil for a debuff the game won't say who cast. spell, icon, text and
 -- amount may be secret: never compare or save them.
 local buffer = {}
-local mine = {}         -- your recent casts: { at, seq, spell }
+local mine = {}         -- your recent casts: { at, seq, spell, guid }. guid: the enemy player you had
+                        -- targeted, false for none, nil if hidden
+local sent = {}         -- cast ID -> that guid as the cast began
 local seq = 0           -- counts events as they arrive, yours and theirs, to order those in one frame
 local interrupts = {}   -- your casts that were interrupted: { at, guid, id }
 local thisFrame = {}    -- guid -> { at, unit, kind }: what it did this frame
@@ -80,18 +82,37 @@ local function OnMyInterrupt(spell, by)
     ns.DiagCount("your casts interrupted (by a known unit)")
 end
 
-local function OnCast(unit, event, spell, by)
+local function MyTarget()
+    local guid = EnemyPlayer("target")
+    if guid == nil then return false end
+    return guid or nil
+end
+
+local function OnCast(unit, event, cast, spell, by)
     if not ns.db then return end
     if unit ~= "player" then return OnEnemyCast(event, unit, spell) end
-    if event == "UNIT_SPELLCAST_SUCCEEDED" then Add(mine, { spell = spell }) else OnMyInterrupt(spell, by) end
+    if event ~= "UNIT_SPELLCAST_SUCCEEDED" then return OnMyInterrupt(spell, by) end
+    cast = Plain(cast)
+    local guid = cast and sent[cast]
+    if guid == nil then guid = MyTarget() end
+    if cast then sent[cast] = nil end
+    Add(mine, { spell = spell, guid = guid })
 end
+
+-- The target can change during a cast, so it is noted as the cast starts
+local starts = CreateFrame("Frame")
+ns.RegisterUnitEvents(starts, "player", "UNIT_SPELLCAST_SENT")
+starts:SetScript("OnEvent", function(_, _, _, _, cast)
+    cast = Plain(cast)
+    if cast then sent[cast] = MyTarget() end
+end)
 
 -- The event's own unit can be secret, so each unit has a frame of its own: the
 -- frame says who cast.
 local function Watch(unit, ...)
     local f = CreateFrame("Frame")
     ns.RegisterUnitEvents(f, unit, ...)
-    f:SetScript("OnEvent", function(_, event, _, _, spell, by) OnCast(unit, event, spell, by) end)
+    f:SetScript("OnEvent", function(_, event, _, cast, spell, by) OnCast(unit, event, cast, spell, by) end)
 end
 
 local THEIRS = { "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_INTERRUPTED" }
@@ -263,6 +284,7 @@ function ns.TrimCasts(before)
     while buffer[1] and buffer[1].at < before do table.remove(buffer, 1) end
     while mine[1] and mine[1].at < before do table.remove(mine, 1) end
     while interrupts[1] and interrupts[1].at < before do table.remove(interrupts, 1) end
+    wipe(sent)
     wipe(thisFrame)
     wipe(struck)
     wipe(seen)

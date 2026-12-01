@@ -15,10 +15,10 @@ A saved recap:
   enemies = { { name, guid, class, level, race, pet, total, dealt, mine, spells,
                 auras, debuffs, gear, dead, killedByYou, diedAt } }
   mySpells, mySpellsAll, hidden, unattributed, interrupts (yours on them)
-  myCasts = { { t, seq, spell } } (those not hidden)
+  myCasts = { { t, seq, spell, guid } } (those not hidden; guid: see Casts.lua)
   casts = { { t, seq, guid, name, kind, spell or hidden = true } } (theirs)
   deathHits (oldest first), maxHealth
-  ccCount, ccSeconds, interrupted = { { t, id, enemy } }
+  cc = { { t, dur, type, spell } } (on you), ccSpans = { { from, to, freed } }, ccCount, ccSeconds, interrupted = { { t, id, enemy } }
 Hidden spells and CC icons can't be saved: they are in ns.live[recap].
 ]]
 
@@ -45,10 +45,139 @@ local function NewFight()
     return { id = count, from = GetTime(), snap = ns.NewSnapshot(), deathID = ns.DeathID(), sessions = {}, run = 0 }
 end
 
+---------------------------------------------------------------------------
+-- Rivals: enemies you keep meeting. Saved fights are counted as they are; a fight
+-- that drops off the list is added to ns.db.rivals first, by GUID.
+---------------------------------------------------------------------------
+local RIVALS = { -- fewest fights, most first
+    { 10, "Archenemy", "Ability_Creature_Cursed_02" }, { 5, "Nemesis", "Spell_Shadow_DeathScream" },
+    { 3, "Grudge", "INV_Misc_Bone_HumanSkull_01" }, { 2, "Rival", "Ability_DualWield" },
+}
+
+-- A win is your killing blow, a loss is theirs or their pet's
+local function Tally(recap, e, r)
+    r.fights = r.fights + 1
+    if e.killedByYou then r.won = r.won + 1 end
+    if recap.outcome == "died" and recap.killer
+        and (recap.killer == e.name or ns.PetOwner(recap, recap.killer) == e) then
+        r.lost = r.lost + 1
+    end
+end
+
+---------------------------------------------------------------------------
+-- Stats over every fight. Like rivals: saved fights, plus ns.db.stats for the rest.
+---------------------------------------------------------------------------
+local function AddStats(s, recap)
+    local function add(key, n) s[key] = (s[key] or 0) + n end
+    local function most(key, n) if n and n > (s[key] or 0) then s[key] = n end end
+    local players = 0
+    for _, e in ipairs(recap.enemies) do
+        if not e.pet then players = players + 1 end
+        if e.killedByYou then add("kills", 1) end
+        add("taken", e.total or 0)
+        add("dealt", ns.DamageTo(recap, e))
+    end
+    local died = recap.outcome == "died"
+    local seconds = died and recap.diedAt or recap.duration or 0
+    add("fights", 1)
+    add("seconds", seconds)
+    add("cc", recap.ccSeconds or 0)
+    most("longest", seconds)
+    if players > 1 then
+        add("outnumbered", 1)
+        most("worst", players)
+    end
+    for _, h in ipairs(recap.deathHits or {}) do
+        if h.amount and h.amount > (s.hit and s.hit.amount or 0) then s.hit = { id = h.id, name = h.name, amount = h.amount } end
+        if h.overkill and h.overkill > (s.over and s.over.amount or 0) then s.over = { id = h.id, name = h.name, amount = h.overkill } end
+    end
+    if not died then return end
+    add("deaths", 1)
+    if seconds > 0 and (not s.quickest or seconds < s.quickest) then s.quickest = seconds end
+    s.zones, s.classes = s.zones or {}, s.classes or {}
+    if recap.zone then s.zones[recap.zone] = (s.zones[recap.zone] or 0) + 1 end
+    for _, e in ipairs(recap.enemies) do
+        if e.class and recap.killer and (recap.killer == e.name or ns.PetOwner(recap, recap.killer) == e) then
+            s.classes[e.class] = (s.classes[e.class] or 0) + 1
+            break
+        end
+    end
+end
+
+-- The fights to list: the made-up ones while they're up, else those saved
+function ns.Fights() return ns.samples or ns.db.recaps end
+
+function ns.Stats()
+    local s = not ns.samples and ns.db.stats and CopyTable(ns.db.stats) or {}
+    for _, recap in ipairs(ns.Fights()) do AddStats(s, recap) end
+    return s
+end
+
+-- The rival who has killed you most, then fought you most: enemy, title, record
+function ns.Nemesis()
+    local best, title, record
+    local function try(e)
+        local t, _, r = ns.Rival(e)
+        if t and (not record or r.lost > record.lost or (r.lost == record.lost and r.fights > record.fights)) then
+            best, title, record = e, t, r
+        end
+    end
+    for _, recap in ipairs(ns.Fights()) do
+        for _, e in ipairs(recap.enemies) do try(e) end
+    end
+    if not ns.samples then
+        for guid, r in pairs(ns.db.rivals) do
+            if r.name then try({ guid = guid, name = r.name, class = r.class }) end
+        end
+    end
+    return best, title, record
+end
+
 local function Save(recap)
-    local list = ns.db.recaps
+    local list, rivals = ns.db.recaps, ns.db.rivals
+    ns.samples = nil
     table.insert(list, 1, recap)
-    while #list > ns.db.keep do table.remove(list) end
+    while #list > ns.db.keep do
+        local old = table.remove(list)
+        ns.db.stats = ns.db.stats or {}
+        AddStats(ns.db.stats, old)
+        for _, e in ipairs(old.enemies) do
+            if e.guid and not e.pet then
+                rivals[e.guid] = rivals[e.guid] or { fights = 0, won = 0, lost = 0 }
+                rivals[e.guid].name, rivals[e.guid].class = e.name, e.class
+                Tally(old, e, rivals[e.guid])
+            end
+        end
+    end
+end
+
+-- An enemy's title, icon and { fights, won, lost }, or nil if you've met once
+function ns.Rival(e)
+    local r = e.record -- the made-up fight's
+    if not r then
+        if e.pet or not e.guid then return nil end
+        local past = ns.db.rivals[e.guid]
+        r = { fights = past and past.fights or 0, won = past and past.won or 0, lost = past and past.lost or 0 }
+        for _, recap in ipairs(ns.db.recaps) do
+            for _, other in ipairs(recap.enemies) do
+                if other.guid == e.guid and not other.pet then Tally(recap, other, r) end
+            end
+        end
+    end
+    for _, t in ipairs(RIVALS) do
+        if r.fights >= t[1] then return t[2], "Interface\\Icons\\" .. t[3], r end
+    end
+end
+
+-- A rival's icon to put after their name, or ""
+function ns.RivalIconText(e)
+    local _, icon = ns.Rival(e)
+    return icon and " |T" .. icon .. ":14:14:0:0:64:64:5:59:5:59|t" or ""
+end
+
+function ns.AddRivalLines(title, r)
+    GameTooltip:AddLine(title, 1, 0.3, 0.3)
+    GameTooltip:AddLine(string.format("%d fights: |cff50ff50%d won|r, |cffff5050%d lost|r", r.fights, r.won, r.lost), 1, 1, 1)
 end
 
 -- The fight's meter sessions, newest first
@@ -100,12 +229,18 @@ local function SetInterrupted(recap, stopped)
 end
 
 -- The part of the casts that can be saved
-local function SavedCasts(recap, casts, yours)
+local function SavedCasts(recap, casts, yours, cc, ccSpans)
     local function round(t) return math.floor(t * 10 + 0.5) / 10 end
-    recap.myCasts, recap.casts = {}, {}
+    recap.myCasts, recap.casts, recap.cc, recap.ccSpans = {}, {}, {}, {}
+    for _, c in ipairs(cc) do
+        recap.cc[#recap.cc + 1] = { t = round(c.t), dur = c.dur and round(c.dur) or nil, type = c.type, spell = c.spell }
+    end
+    for _, s in ipairs(ccSpans) do
+        recap.ccSpans[#recap.ccSpans + 1] = { from = round(s.from), to = round(s.to), freed = s.freed }
+    end
     for _, c in ipairs(yours) do
         local id = Plain(c.spell)
-        if type(id) == "number" then recap.myCasts[#recap.myCasts + 1] = { t = round(c.t), seq = c.seq, spell = id } end
+        if type(id) == "number" then recap.myCasts[#recap.myCasts + 1] = { t = round(c.t), seq = c.seq, spell = id, guid = c.guid } end
     end
     for _, c in ipairs(casts) do
         local id = c.id or Plain(c.spell)
@@ -178,10 +313,10 @@ local function AddEvents(into, from, shift)
     end
 end
 
-local function Join(recap, live, f, data, casts, stopped, yours)
-    local shift = f.from - live.from
+-- Adds what one meter read found to another, or to a recap
+local function AddDamage(into, data)
     for _, e in ipairs(data.enemies) do
-        local old = FindEnemy(recap, e)
+        local old = FindEnemy(into, e)
         if old then
             old.total = old.total + e.total
             if e.mine then old.mine = (old.mine or 0) + e.mine end
@@ -189,12 +324,17 @@ local function Join(recap, live, f, data, casts, stopped, yours)
             old.guid, old.class = old.guid or e.guid, old.class or e.class
             AddSpells(old.spells, e.spells)
         else
-            recap.enemies[#recap.enemies + 1] = e
+            into.enemies[#into.enemies + 1] = e
         end
     end
-    AddSpells(recap.mySpells, data.mySpells)
-    recap.mySpellsAll = recap.mySpellsAll or data.mySpellsAll
-    recap.interrupts = (recap.interrupts or 0) + data.interrupts
+    AddSpells(into.mySpells, data.mySpells)
+    into.mySpellsAll = into.mySpellsAll or data.mySpellsAll
+    into.interrupts = (into.interrupts or 0) + data.interrupts
+end
+
+local function Join(recap, live, f, data, casts, stopped, yours)
+    local shift = f.from - live.from
+    AddDamage(recap, data)
     AddEvents(live.casts, casts, shift)
     AddEvents(live.myCasts, yours, shift)
     for _, s in ipairs(stopped) do
@@ -207,7 +347,7 @@ end
 
 local function Finish(f, data)
     local casts, stopped, yours = ns.CollectCasts(f.from, f.to)
-    local cc, ccSeconds = ns.CollectControl(f.from, f.to)
+    local cc, ccSeconds, ccSpans = ns.CollectControl(f.from, f.to)
     local recap, live = JoinTarget(f, data)
     if recap then
         Join(recap, live, f, data, casts, stopped, yours)
@@ -221,12 +361,22 @@ local function Finish(f, data)
     recap.when = time()
     recap.duration = math.floor(live.to - live.from + 0.5)
     recap.ccCount = recap.ccCount + #cc
+    live.cc, live.ccSpans = live.cc or {}, live.ccSpans or {}
+    local shift = f.from - live.from
+    for _, c in ipairs(cc) do
+        c.t = c.t + shift
+        live.cc[#live.cc + 1] = c
+    end
+    for _, s in ipairs(ccSpans) do
+        s.from, s.to = s.from + shift, s.to + shift
+        live.ccSpans[#live.ccSpans + 1] = s
+    end
     recap.ccSeconds = math.floor((recap.ccSeconds + ccSeconds) * 10 + 0.5) / 10
     local hidden, unattributed = (recap.hidden or 0) + data.hidden, (recap.unattributed or 0) + data.unattributed
     recap.hidden = hidden > 0 and hidden or nil
     recap.unattributed = unattributed > 0 and unattributed or nil
     if f.diedAt then live.diedAt, live.deathID = f.diedAt, f.deathID end
-    SavedCasts(recap, live.casts, live.myCasts)
+    SavedCasts(recap, live.casts, live.myCasts, live.cc, live.ccSpans)
     Update(recap)
     ns.RefreshWindow()
     if ns.db.toast then ns.ShowToast(recap) end
@@ -238,21 +388,49 @@ local function Finish(f, data)
     end)
 end
 
--- Reads what a fight added to the meter. Returns data and its session, or nil and why not.
+-- Reads what a fight added to the meter. The game can split one fight into several
+-- sessions, so all with enemy players count. Returns data, its sessions (oldest first)
+-- and whether some are still hidden, or nil and why not.
 local function Read(f)
     local refs = Sessions(f)
-    if #refs == 0 then
+    local guess = #refs == 0
+    if guess then
         -- the meter named no session for this fight: try its current one, then its newest
         refs[1] = "current"
         refs[2] = ns.LatestSession()
     end
-    local best, bestRef, why
-    for _, ref in ipairs(refs) do
+    local out, used, spare, spareRef, why, pending = nil, {}, nil, nil, nil, false
+    for i = guess and 1 or #refs, guess and #refs or 1, guess and 1 or -1 do -- oldest first
+        local ref = refs[i]
         local data, problem = ns.ReadNew(ref)
-        if data and (not best or (#best.enemies == 0 and #data.enemies > 0)) then best, bestRef = data, ref end
         why = why or problem
+        if problem == "still hidden" or (data and data.hidden > 0 and #data.enemies == 0) then pending = true end
+        if data and #data.enemies > 0 then
+            local copy = false -- the same amounts under another ID
+            for _, other in ipairs(used) do copy = copy or ns.SameRead(ref, other) end
+            if not copy then
+                used[#used + 1] = ref
+                if out then
+                    AddDamage(out, data)
+                    for _, k in ipairs({ "hidden", "unattributed", "mobs", "own", "unknown", "unnamed" }) do out[k] = out[k] + data[k] end
+                else
+                    out = data
+                end
+            end
+            if guess then break end
+        elseif data and not spare then
+            spare, spareRef = data, ref
+        end
     end
-    if best then return best, bestRef end
+    if out then
+        for _, e in ipairs(out.enemies) do table.sort(e.spells, function(a, b) return a.amount > b.amount end) end
+        table.sort(out.enemies, function(a, b)
+            if a.total ~= b.total then return a.total > b.total end
+            return (a.dealt or 0) > (b.dealt or 0)
+        end)
+        return out, used, pending and not guess
+    end
+    if spare then return spare, { spareRef } end
     return nil, why or "no session"
 end
 
@@ -274,14 +452,16 @@ local function TryRead(f, attempt, run)
         Note(f, why .. " (gave up after try " .. attempt .. ")")
         StopWaiting(f)
     end
-    local data, ref = Read(f)
-    if not data then return retry(ref) end
+    local data, refs, pending = Read(f)
+    if not data then return retry(refs) end
+    if pending and nextAt then return retry("part of it still hidden") end
     if #data.enemies == 0 and nextAt and (data.hidden > 0 or attempt < 3) then
         return retry(data.hidden > 0 and "hits still hidden" or "no players yet")
     end
-    ns.MarkRead(ref)
+    for _, ref in ipairs(refs) do ns.MarkRead(ref) end
+    for i, ref in ipairs(refs) do refs[i] = tostring(ref) end
     Note(f, string.format("ok (try %d, session %s): %d enemy players, spells from mobs %d, yourself %d, unknown %d, hidden %d; your spells %d, unnamed %d",
-        attempt, tostring(ref), #data.enemies, data.mobs, data.own, data.unknown, data.hidden, #data.mySpells, data.unnamed))
+        attempt, table.concat(refs, "+"), #data.enemies, data.mobs, data.own, data.unknown, data.hidden, #data.mySpells, data.unnamed))
     StopWaiting(f)
     if #data.enemies > 0 then Finish(f, data) end
 end

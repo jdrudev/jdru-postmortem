@@ -196,7 +196,8 @@ ev:SetScript("OnEvent", function(self, _, name)
         if ns.db[k] == nil then ns.db[k] = v end
     end
     ns.db.recaps = ns.db.recaps or {}
-    ns.db.folded = ns.db.folded or {} -- the fight window's folded sections
+    ns.db.folded = nil -- an earlier version's folded sections
+    ns.db.rivals = ns.db.rivals or {} -- enemy GUID -> your record in fights no longer saved
     ns.db.attempts = ns.db.attempts or {} -- how the last fights' meter reads went
     -- start again on a new game build: what the game allows may have changed
     local build = select(2, GetBuildInfo())
@@ -213,11 +214,11 @@ end
 
 ns.COMMANDS = {
     { "/postmortem", "Opens or closes your fights (/pm for short)" },
-    { "/pm test", "Shows a made-up fight" },
+    { "/pm test", "Shows made-up fights (/pm test all for one with four enemies)" },
     { "/pm toast on, /pm toast off", "Turns the popup on or off" },
     { "/pm move", "Shows the popup so you can drag it" },
     { "/pm export", "Copies the open fight, or the last one, as JSON" },
-    { "/pm clear", "Removes all saved fights" },
+    { "/pm clear", "Removes all saved fights, rivals and stats" },
     { "/pm diag", "What the game lets the addon see, for bug reports" },
     { "/pm options", "Opens the options panel" },
 }
@@ -229,7 +230,7 @@ SlashCmdList.JDRUPOSTMORTEM = function(msg)
     if cmd == "" then
         ns.Toggle()
     elseif cmd == "test" then
-        ns.Test()
+        ns.Test(rest == "all")
     elseif cmd == "toast" then
         ns.db.toast = rest ~= "off"
         ns.Print(ns.db.toast and "popup on." or "popup off. /pm still opens your fights.")
@@ -241,10 +242,12 @@ SlashCmdList.JDRUPOSTMORTEM = function(msg)
         ns.ShowDiag()
     elseif cmd == "clear" then
         wipe(ns.db.recaps)
+        wipe(ns.db.rivals)
+        ns.db.stats = nil
         wipe(ns.db.attempts)
         ns.db.diag = { build = ns.db.diag.build }
         ns.ClearWindows()
-        ns.Print("all saved fights and diagnostics removed.")
+        ns.Print("all saved fights, rivals, stats and diagnostics removed.")
     elseif cmd == "options" then
         ns.OpenOptions()
     else

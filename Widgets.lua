@@ -51,8 +51,8 @@ function ns.CreatePanel(name, w, h, strata)
 end
 
 -- Fills a window below its header with a scrolling area: f.content,
--- f.contentWidth, f.SetContentWidth(w), f.SetContentHeight(h), f.ScrollToTop().
--- h is the window's height. Not a ScrollFrame: those measure their content, and
+-- f.contentWidth, f.SetFullWidth(w), f.Fit(draw), f.ScrollToTop(). w and h are
+-- the window's size. Not a ScrollFrame: those measure their content, and
 -- content that has held secret text has a secret size, which breaks the scroll bar.
 local HEAD, FOOT = 68, 12
 
@@ -68,14 +68,20 @@ function ns.AddScroll(f, h)
     local view = h - HEAD - FOOT -- how much of the content shows
     local height, offset = 10, 0
     local clip = CreateFrame("Frame", nil, f)
-    clip:SetPoint("TOPLEFT", 14, -HEAD)
-    clip:SetPoint("BOTTOMRIGHT", -32, FOOT)
     clip:SetClipsChildren(true)
     clip:EnableMouseWheel(true)
-    f.contentWidth = f:GetWidth() - 50
     f.content = CreateFrame("Frame", nil, clip)
-    f.content:SetSize(f.contentWidth, height)
+    f.content:SetHeight(height)
     f.content:SetPoint("TOPLEFT", 0, 0)
+    local full, gutter = f:GetWidth(), true -- gutter: room for the scroll bar
+    local function SetWidths()
+        f.contentWidth = full - (gutter and 50 or 28)
+        f.content:SetWidth(f.contentWidth)
+        clip:ClearAllPoints()
+        clip:SetPoint("TOPLEFT", 14, -HEAD)
+        clip:SetPoint("BOTTOMRIGHT", gutter and -32 or -14, FOOT)
+    end
+    SetWidths()
     local bar = CreateFrame("EventFrame", nil, f, ns.THEME.scrollBar)
     bar:SetPoint("TOPLEFT", clip, "TOPRIGHT", 8, 0)
     bar:SetPoint("BOTTOMLEFT", clip, "BOTTOMRIGHT", 8, 0)
@@ -97,16 +103,29 @@ function ns.AddScroll(f, h)
     end, f)
     clip:SetScript("OnMouseWheel", function(_, delta) ScrollTo(offset - delta * 44) end)
 
-    function f.SetContentWidth(w)
-        f.contentWidth = w
-        f.content:SetWidth(w)
+    function f.SetFullWidth(w)
+        full = w
+        SetWidths()
     end
-    function f.SetContentHeight(new)
+    local function SetContentHeight(new)
         height = math.max(10, new)
         f.content:SetHeight(height)
         bar:SetVisibleExtentPercentage(math.min(1, view / height))
         bar:SetPanExtentPercentage(Range() > 0 and math.min(1, 44 / Range()) or 0)
         ScrollTo(offset)
+    end
+    -- draw() fills the content to f.contentWidth and returns its height. It runs
+    -- again, wider, when everything fits and there's no scroll bar.
+    function f.Fit(draw)
+        gutter = true
+        SetWidths()
+        local h = draw()
+        if h <= view then
+            gutter = false
+            SetWidths()
+            h = draw()
+        end
+        SetContentHeight(h)
     end
     function f.ScrollToTop() ScrollTo(0) end
 end
@@ -184,7 +203,10 @@ local function NewRow(parent)
             GameTooltip:Show()
         end
     end)
-    r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    r:SetScript("OnLeave", function(self)
+        GameTooltip:Hide()
+        if self.onLeave then self.onLeave(self) end
+    end)
     r:SetScript("OnClick", function(self)
         if self.onClick then self.onClick(self) end
     end)
@@ -217,20 +239,51 @@ function ns.BarRow(r, cr, cg, cb, share, alpha)
     r.bar:Show()
 end
 
+-- An orange bar beside a row's time: it happened while you were CC'd
+function ns.MarkHeld(r, sided)
+    if not r.held then
+        r.held = r:CreateTexture(nil, "ARTWORK")
+        r.held:SetSize(3, ROW_H)
+        r.held:SetColorTexture(1, 0.6, 0, 0.9)
+    end
+    r.held:ClearAllPoints()
+    if not sided then
+        r.held:SetPoint("LEFT", 45, 0)
+    elseif r.side == "RIGHT" then
+        r.held:SetPoint("LEFT", r, "LEFT", 4 - MIDDLE, 0)
+    else
+        r.held:SetPoint("LEFT", r, "RIGHT", 4, 0)
+    end
+    r.held:Show()
+end
+
+-- A + or - at a row's right end
+function ns.RowFold(r, folded, onClick)
+    local b = r.fold
+    if not b then
+        b = CreateFrame("Button", nil, r)
+        b:SetSize(16, 16)
+        b:SetPoint("RIGHT", -6, 0)
+        r.fold = b
+    end
+    b:SetNormalTexture(folded and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
+    b:SetScript("OnClick", onClick)
+    b:Show()
+end
+
 function ns.CreatePool(parent, width)
     local pool, used = { rows = {} }, 0
-    local leftWidth -- of a two-sided row's left half; nil for equal halves
 
     function pool.Reset()
         for i = 1, used do pool.rows[i]:Hide() end
         used = 0
     end
 
-    function pool.SetWidth(w, left) width, leftWidth = w, left end
+    function pool.SetWidth(w) width = w end
 
     -- Where a two-sided row's time column is: its left and right edges
     function pool.Middle()
-        local left = leftWidth or (width - MIDDLE) / 2
+        local left = (width - MIDDLE) / 2
         return left, left + MIDDLE
     end
 
@@ -245,8 +298,7 @@ function ns.CreatePool(parent, width)
         pool.rows[used] = r
         local right = layout == "right"
         local sided = right or layout == "left"
-        local left = leftWidth or (width - MIDDLE) / 2
-        local w = not sided and width or right and (width - MIDDLE - left) or left
+        local w = sided and (width - MIDDLE) / 2 or width
         local start = layout == "lead" and 50 or 6
         local x = start + (whoW or 0)
         local valueW = sided and SIDE_VALUE_W or VALUE_W
@@ -261,6 +313,8 @@ function ns.CreatePool(parent, width)
         r.bar:Hide()
         r.edge:Hide()
         r.rim:Show()
+        if r.fold then r.fold:Hide() end
+        if r.held then r.held:Hide() end
         r.sub:SetText("")
         r.icon:SetSize(ICON, ICON)
         r.value:SetTextColor(1, 1, 1)
@@ -286,7 +340,8 @@ function ns.CreatePool(parent, width)
         r.name:SetFontObject("GameFontHighlight")
         r.name:ClearAllPoints()
         r.name:SetPoint(near, (x + ICON + 6) * sign, 0)
-        r.name:SetSize(w - x - ICON - 6 - valueW - 8, ROW_H)
+        r.nameW = w - x - ICON - 6 - valueW - 8 -- kept, as measuring the text may give a secret
+        r.name:SetSize(r.nameW, ROW_H)
         r.name:SetJustifyH(near)
         r.name:SetWordWrap(false)
         r.value:ClearAllPoints()
@@ -297,7 +352,7 @@ function ns.CreatePool(parent, width)
         r.name:SetText("")
         r.value:SetText("")
         r.hl:Show()
-        r.onEnter, r.onClick = nil, nil
+        r.onEnter, r.onLeave, r.onClick = nil, nil, nil
         r:Show()
         return r, y + ROW_H
     end
@@ -322,12 +377,12 @@ function ns.CreatePool(parent, width)
 end
 
 ---------------------------------------------------------------------------
--- A section's title on a copper band: a button to fold it
+-- A section's title on a copper band
 ---------------------------------------------------------------------------
 local SECTION_H = 28
 
-function ns.CreateSection(parent, onClick)
-    local b = CreateFrame("Button", nil, parent)
+function ns.CreateSection(parent)
+    local b = CreateFrame("Frame", nil, parent)
     b:SetHeight(SECTION_H)
     local c = ns.THEME.copper
     -- fades from clear at the ends to copper in the middle
@@ -353,24 +408,16 @@ function ns.CreateSection(parent, onClick)
             line:SetPoint(edge .. "RIGHT", b, edge .. (half[2] == "CENTER" and "" or "RIGHT"), 0, -3 * y)
         end
     end
-    b.sign = b:CreateTexture(nil, "ARTWORK")
-    b.sign:SetSize(16, 16)
-    b.sign:SetPoint("LEFT", 4, 0)
     b.title = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     b.title:SetPoint("CENTER", 0, 0)
-    local hl = b:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetColorTexture(c[1], c[2], c[3], 0.15)
-    b:SetScript("OnClick", onClick)
 
     -- Shows it at y and returns the y below it
-    function b.Draw(y, width, text, folded)
+    function b.Draw(y, width, text)
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", 0, -y)
         b:SetWidth(width)
         b.title:SetText(text)
-        b.sign:SetTexture(folded and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
-        return y + SECTION_H + (folded and 2 or 4)
+        return y + SECTION_H + 4
     end
     return b
 end

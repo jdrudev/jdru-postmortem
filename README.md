@@ -1,10 +1,56 @@
-<p align="center"><img src="assets/logo.svg" alt="Jdru Postmortem" width="420"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.png">
+    <img src="assets/logo.png" alt="Jdru Postmortem" width="420">
+  </picture>
+</p>
 
 # Jdru Postmortem
 
 After a PvP fight, see what the enemy used on you.
 
 When a fight with an enemy player ends, a small popup offers a breakdown: what they cast and what it did to you. For **WoW: Forever**.
+
+<p align="center"><img src="assets/fight.png" alt="A fight: you, three enemies and the log of what they did" width="644"></p>
+
+## Features
+
+### The popup
+
+Appears after a fight with an enemy player: who it was, how long it lasted and how long you were controlled. Fights with only mobs are ignored.
+
+<p align="center"><img src="assets/popup.png" alt="The popup: you died to Brrtram Postmort" width="295"></p>
+
+### The fight
+
+- **Damage:** you at the top, then every enemy with the damage each way. Press **+** for spells.
+- **The log:** casts, buffs, heals, debuffs, crowd control and hits on you, in order. If you died, your last hits by spell, with the overkill. Orange marks what happened while you were controlled.
+- **Your attacks:** tick the box to see them alongside, in one timeline.
+- **One enemy at a time:** with several enemies, click one to see only their log, the hits nobody is known for, and your attacks while you had them targeted.
+- **Pets:** their last hits are credited to their owner, when only one enemy fits.
+
+### Your fights
+
+Your last 20 fights, with who was in them and how they ended.
+
+<p align="center"><img src="assets/fights.png" alt="The fight list" width="485"></p>
+
+### Rivals
+
+An enemy player you've fought twice or more gets an icon after their name. It gets meaner the more you fight. Hover over them for your record: a win is your killing blow, a loss is theirs or their pet's.
+
+| Fights | Title |
+|---|---|
+| 2 | Rival |
+| 3 | Grudge |
+| 5 | Nemesis |
+| 10 | Archenemy |
+
+### Stats
+
+Your record, your nemesis, the scariest class, what hit you hardest, how long you spent controlled and more, over all your fights. You also get a title. You may not like it: hover over it for the others.
+
+<p align="center"><img src="assets/stats.png" alt="The stats page" width="444"></p>
 
 ## Install
 
@@ -22,7 +68,8 @@ World of Warcraft\_forever_\Interface\AddOns\
 
 - **After a fight:** click the popup to open the fight, or right-click to dismiss it.
 - **Past fights:** click the minimap button or type `/postmortem`, then click a fight.
-- **The fight:** who was in it, what they did in order (casts, buffs, heals, debuffs and hits on you, and your last hits by spell if you died), then a damage meter of you and each enemy. Tick **Your attacks** to add yours to the log, in one timeline. 0.0s is when combat started. With several enemies, click one at the top to show only them. Click a section's title to fold it.
+- **In a fight:** press **+** for spells, and click an enemy to show only them. 0.0s in the log is when combat started.
+- **Stats:** press **Stats** in the fight list.
 - **Move the popup:** drag it, or type `/pm move` to show it first. The minimap button's right-click menu can pin it or put it back.
 - **The minimap button:** drag it around the edge. Its right-click menu can pin it.
 - **More info:** with Jdru ClassCodex installed, clicking a spell opens that class in it.
@@ -36,11 +83,11 @@ Go to **Options > AddOns > Jdru Postmortem** or type `/pm options`.
 | Command | What it does |
 |---|---|
 | `/postmortem` | Opens or closes your fights (`/pm` for short) |
-| `/pm test` | Shows a made-up fight |
+| `/pm test` | Shows made-up fights (`/pm test all` for one with four enemies) |
 | `/pm toast on`, `/pm toast off` | Turns the popup on or off |
 | `/pm move` | Shows the popup so you can drag it |
 | `/pm export` | Copies the open fight, or the last one, as JSON |
-| `/pm clear` | Removes all saved fights |
+| `/pm clear` | Removes all saved fights, rivals and stats |
 | `/pm diag` | What the game lets the addon see, for bug reports |
 | `/pm options` | Opens the options panel |
 
@@ -52,7 +99,7 @@ Go to **Options > AddOns > Jdru Postmortem** or type `/pm options`.
 - **A cast is missing.** Casts only show for your target, your focus and enemies with a nameplate.
 - **Something else?** Type `/pm diag` and include the text in your report.
 
-The last 20 fights are saved on your computer, with the enemies' names.
+The last 20 fights are saved on your computer, with the enemies' names. Your stats and your record against each enemy player are kept until you clear them.
 
 ## Links
 
