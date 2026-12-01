@@ -1,0 +1,5 @@
+<Bindings>
+    <Binding name="JDRUPOSTMORTEM_TOGGLE" header="JDRUPOSTMORTEM" category="ADDONS">
+        SlashCmdList.JDRUPOSTMORTEM("")
+    </Binding>
+</Bindings>

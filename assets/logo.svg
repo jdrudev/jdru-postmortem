@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 128" width="520" height="128">
+  <style>
+    .word { fill: #16161A; font-family: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+    .sub { fill: #6B6B76; }
+    @media (prefers-color-scheme: dark) {
+      .word { fill: #F4F4F6; }
+      .sub { fill: #A0A0AB; }
+    }
+  </style>
+  <!-- glyph: sword -->
+  <rect width="128" height="128" rx="28" fill="#008A5C"/>
+  <g fill="#FFFFFF">
+    <polygon points="64,10 72,24 72,80 56,80 56,24" transform="rotate(45 64 64)"/>
+    <rect x="42" y="78" width="44" height="10" rx="5" transform="rotate(45 64 64)"/>
+    <rect x="59" y="84" width="10" height="28" rx="5" transform="rotate(45 64 64)"/>
+  </g>
+  <text x="156" y="70" class="word" font-size="52" font-weight="800" letter-spacing="-1.5">postmortem</text>
+  <text x="158" y="104" class="word sub" font-size="22" font-weight="600" letter-spacing="4">BY JDRU</text>
+</svg>

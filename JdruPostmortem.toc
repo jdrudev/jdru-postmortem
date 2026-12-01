@@ -1,0 +1,23 @@
+## Interface: 16001
+## Title: Jdru Postmortem
+## Notes: After a PvP fight, see what the enemy used on you.
+## Author: jdrudev
+## Version: @project-version@
+## IconTexture: Interface\Icons\Ability_Rogue_FeignDeath
+## SavedVariables: JdruPostmortemDB
+## OptionalDeps: JdruClassCodex
+
+Data\Abilities.lua
+Core.lua
+Spells.lua
+Meter.lua
+Casts.lua
+Control.lua
+Enemies.lua
+Fight.lua
+Widgets.lua
+Toast.lua
+Log.lua
+Window.lua
+Export.lua
+Options.lua

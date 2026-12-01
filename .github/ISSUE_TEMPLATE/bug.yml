@@ -1,0 +1,28 @@
+name: Report a problem
+description: Something in Jdru Postmortem is wrong or broken
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you saw.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Addon version
+      description: Shown in Options > AddOns > Jdru Postmortem.
+    validations:
+      required: true
+  - type: input
+    id: class
+    attributes:
+      label: Your class and level
+  - type: textarea
+    id: error
+    attributes:
+      label: Error text, if there was one
+      description: Please remove character names.
+      render: text
