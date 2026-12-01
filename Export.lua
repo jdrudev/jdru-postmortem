@@ -1,7 +1,7 @@
 --[[ Jdru Postmortem: Export.lua
 
-Copies a saved fight as JSON or CSV, and the diagnostics report. Only what's
-saved: casts and combat log lines can't be exported.
+Copies a saved fight as JSON, and the diagnostics report. Only what's saved:
+hidden spells can't be exported.
 ]]
 
 local _, ns = ...
@@ -47,11 +47,11 @@ local function Expand(recap)
         outcome = recap.outcome, killer = recap.killer, victim = recap.victim,
         ccEffects = recap.ccCount, ccSeconds = recap.ccSeconds, yourInterrupts = recap.interrupts,
         hiddenHits = recap.hidden, unattributedDamage = recap.unattributed,
-        enemies = {}, yourDamage = {}, interruptsOnYou = {}, lastHits = {},
+        enemies = {}, yourDamage = {}, yourCasts = {}, enemyCasts = {}, interruptsOnYou = {}, lastHits = {},
     }
     for _, e in ipairs(recap.enemies) do
         local x = { name = e.name, class = e.class, level = e.level, race = e.race, pet = e.pet, died = e.dead,
-            damageToYou = e.total, damageToThem = e.dealt, hits = {}, alsoUsed = {}, gear = e.gear }
+            damageToYou = e.total, damageToThem = e.dealt, yourDamage = e.mine, hits = {}, alsoUsed = {}, gear = e.gear }
         for _, sp in ipairs(e.spells) do
             x.hits[#x.hits + 1] = { spellID = sp.id, spell = Spell(sp.id), role = Role(sp.id), amount = sp.amount, othersToo = sp.shared }
         end
@@ -61,7 +61,13 @@ local function Expand(recap)
         out.enemies[#out.enemies + 1] = x
     end
     for _, sp in ipairs(recap.mySpells or {}) do
-        out.yourDamage[#out.yourDamage + 1] = { spellID = sp.id, spell = Spell(sp.id), amount = sp.amount, target = sp.target }
+        out.yourDamage[#out.yourDamage + 1] = { spellID = sp.id, spell = Spell(sp.id), amount = sp.amount }
+    end
+    for _, c in ipairs(recap.myCasts or {}) do
+        out.yourCasts[#out.yourCasts + 1] = { at = c.t, spellID = c.spell, spell = Spell(c.spell) }
+    end
+    for _, c in ipairs(recap.casts or {}) do
+        out.enemyCasts[#out.enemyCasts + 1] = { at = c.t, by = c.name, kind = c.kind or "cast", spellID = c.spell, spell = Spell(c.spell) or "hidden" }
     end
     for _, s in ipairs(recap.interrupted or {}) do
         local e = recap.enemies[s.enemy]
@@ -74,37 +80,9 @@ local function Expand(recap)
     return out
 end
 
-local function Csv(x)
-    local out = { "when,zone,outcome,kind,enemy,class,spellID,spell,role,amount" }
-    local function row(...)
-        local f = { x.when, x.zone or "", x.outcome or "" }
-        for i = 1, select("#", ...) do
-            local v = select(i, ...)
-            f[#f + 1] = v == nil and "" or v
-        end
-        for i, v in ipairs(f) do
-            v = tostring(v)
-            f[i] = v:find('[,"\r\n]') and ('"' .. v:gsub('"', '""') .. '"') or v
-        end
-        out[#out + 1] = table.concat(f, ",")
-    end
-    for _, e in ipairs(x.enemies) do
-        for _, h in ipairs(e.hits) do row("hit", e.name, e.class, h.spellID, h.spell, h.role, h.amount) end
-        for _, u in ipairs(e.alsoUsed) do row("alsoUsed", e.name, e.class, u.spellID, u.spell, u.role, nil) end
-    end
-    for _, s in ipairs(x.yourDamage) do row("yourDamage", s.target, nil, s.spellID, s.spell, nil, s.amount) end
-    for _, s in ipairs(x.interruptsOnYou) do row("interruptOnYou", s.by, nil, s.spellID, s.spell, nil, nil) end
-    for _, h in ipairs(x.lastHits) do row("lastHit", h.source, nil, h.spellID, h.spell, nil, h.amount) end
-    return table.concat(out, "\n")
-end
-
-function ns.ShowExport(recap, fmt)
+function ns.ShowExport(recap)
     if not recap then return ns.Print("no fights to export yet.") end
-    local x = Expand(recap)
-    ns.ShowCopy("Export fight", fmt == "csv" and Csv(x) or Json(x, ""), {
-        { "JSON", fmt ~= "csv", function() ns.ShowExport(recap, "json") end },
-        { "CSV", fmt == "csv", function() ns.ShowExport(recap, "csv") end },
-    })
+    ns.ShowCopy("Export fight", Json(Expand(recap), ""))
 end
 
 -- What the game let the addon see, to paste into a bug report
@@ -125,5 +103,8 @@ function ns.ShowDiag()
     table.sort(keys)
     for _, k in ipairs(keys) do out[#out + 1] = k .. ": " .. tostring(ns.db.diag[k]) end
     if #keys == 0 then out[#out + 1] = "Nothing yet: fight an enemy player first." end
+    out[#out + 1] = ""
+    out[#out + 1] = "Last fights read, newest first:"
+    for _, a in ipairs(ns.db.attempts) do out[#out + 1] = a end
     ns.ShowCopy("Diagnostics", table.concat(out, "\n"))
 end

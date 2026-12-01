@@ -1,51 +1,76 @@
 --[[ Jdru Postmortem: Casts.lua
 
-A timeline of what enemy players cast near you. Their spell IDs are secret, so
-the addon can't tell which spell a cast was: it keeps the secret and draws its
-icon and name afterwards, which the game allows. None of it can be saved.
+What enemy players did near you, in order: casts, channels, debuffs landing on
+you, hits on you, and buffs and heals on enemies you can see. The spells are secret, so the
+addon can't tell which they were: it keeps the secret and draws its icon and
+name afterwards, which the game allows. A hidden spell can't be saved.
 
-Also keeps your own casts that an enemy interrupted, which aren't secret.
+The game seems to announce only enemy casts with a cast time. The rest fill in
+some of the instant ones.
+
+Also keeps your own casts, and which of them an enemy interrupted.
 ]]
 
 local _, ns = ...
 
-local Plain, Call = ns.Plain, ns.Call
+local Plain, Tbl, Call, Raw = ns.Plain, ns.Tbl, ns.Call, ns.Raw
 local PRE_FIGHT = 6     -- seconds before combat that still count (openers, buffs)
-local MAX_CASTS = 400
+local MAX_EVENTS = 1000
 
-local buffer = {}       -- recent enemy casts: { at, guid, name, class, spell, kind }
+-- What enemies did: { at, seq, guid, name, kind, spell }, or for auras
+-- { at, seq, guid, name, kind, aura = true, icon, text, id }. Hits on you and heals on
+-- them are { at, seq, guid, name, kind, amount, school, crit }.
+-- kind: cast, stopped, channel, debuff, buff, struck, heal.
+-- guid is nil for a debuff the game won't say who cast. spell, icon, text and
+-- amount may be secret: never compare or save them.
+local buffer = {}
+local mine = {}         -- your recent casts: { at, seq, spell }
+local seq = 0           -- counts events as they arrive, yours and theirs, to order those in one frame
 local interrupts = {}   -- your casts that were interrupted: { at, guid, id }
-local thisFrame = {}    -- guid -> { at, unit }: which unit token spoke first
+local thisFrame = {}    -- guid -> { at, unit, kind }: what it did this frame
 
 local KIND = {
     UNIT_SPELLCAST_SUCCEEDED = "cast",
-    UNIT_SPELLCAST_START = "start",
+    UNIT_SPELLCAST_CHANNEL_START = "channel",
     UNIT_SPELLCAST_INTERRUPTED = "stopped",
 }
 
+local function Add(list, entry)
+    if #list >= MAX_EVENTS then table.remove(list, 1) end
+    seq = seq + 1
+    entry.seq, entry.at = seq, GetTime()
+    list[#list + 1] = entry
+end
+
 -- One enemy can be target, focus and a nameplate at once, and each sends the
--- event. Only the first token heard from in a frame counts.
-local function IsRepeat(guid, unit, now)
-    local s = thisFrame[guid]
-    if s and s.at == now then return s.unit ~= unit end
-    thisFrame[guid] = { at = now, unit = unit }
-    return false
+-- event. Only the first token heard from in a frame counts. Starting a channel
+-- can also send a cast: that counts once.
+local function IsRepeat(guid, unit, kind)
+    local s, now = thisFrame[guid], GetTime()
+    if not s or s.at ~= now then
+        thisFrame[guid] = { at = now, unit = unit, kind = kind }
+        return false
+    end
+    if s.unit ~= unit then return true end
+    local both = (s.kind == "cast" and kind == "channel") or (s.kind == "channel" and kind == "cast")
+    s.kind = kind
+    return both
+end
+
+local function EnemyPlayer(unit)
+    if not (Call(UnitIsPlayer, unit) and Call(UnitCanAttack, "player", unit)) then return nil end
+    local guid = Call(UnitGUID, unit)
+    return type(guid) == "string" and guid or false
 end
 
 local function OnEnemyCast(event, unit, spell)
-    if not (Call(UnitIsPlayer, unit) and Call(UnitCanAttack, "player", unit)) then return end
-    local guid = Call(UnitGUID, unit)
-    if type(guid) ~= "string" then return ns.DiagCount("enemy casts skipped (hidden caster)") end
-    local now = GetTime()
-    if IsRepeat(guid, unit, now) then return end
-    local ok, _, class = pcall(UnitClass, unit)
-    if #buffer >= MAX_CASTS then table.remove(buffer, 1) end
-    buffer[#buffer + 1] = {
-        at = now, guid = guid, name = Call(UnitName, unit), class = ok and Plain(class) or nil,
-        spell = spell, -- may be secret: never compare or save it
-        kind = KIND[event],
-    }
-    ns.DiagCount(ns.IsSecret(spell) and "enemy casts seen (hidden spell)" or "enemy casts seen (readable spell)")
+    local guid = EnemyPlayer(unit)
+    if guid == nil then return end
+    if not guid then return ns.DiagCount("enemy casts skipped (hidden caster)") end
+    local kind = KIND[event]
+    if IsRepeat(guid, unit, kind) then return end
+    Add(buffer, { guid = guid, name = Call(UnitName, unit), kind = kind, spell = spell })
+    ns.DiagCount("enemy " .. kind .. "s seen (" .. (ns.IsSecret(spell) and "hidden" or "readable") .. " spell)")
 end
 
 local function OnMyInterrupt(spell, by)
@@ -55,37 +80,190 @@ local function OnMyInterrupt(spell, by)
     ns.DiagCount("your casts interrupted (by a known unit)")
 end
 
-local ev = CreateFrame("Frame")
-ns.RegisterEvents(ev, "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_CHANNEL_STOP")
-ev:SetScript("OnEvent", function(_, event, unit, _, spell, by)
-    unit = Plain(unit)
-    if type(unit) ~= "string" or not ns.db then return end
+local function OnCast(unit, event, spell, by)
+    if not ns.db then return end
+    if unit ~= "player" then return OnEnemyCast(event, unit, spell) end
+    if event == "UNIT_SPELLCAST_SUCCEEDED" then Add(mine, { spell = spell }) else OnMyInterrupt(spell, by) end
+end
+
+-- The event's own unit can be secret, so each unit has a frame of its own: the
+-- frame says who cast.
+local function Watch(unit, ...)
+    local f = CreateFrame("Frame")
+    ns.RegisterUnitEvents(f, unit, ...)
+    f:SetScript("OnEvent", function(_, event, _, _, spell, by) OnCast(unit, event, spell, by) end)
+end
+
+local THEIRS = { "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_INTERRUPTED" }
+Watch("player", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_CHANNEL_STOP")
+for _, unit in ipairs({ "target", "focus" }) do Watch(unit, unpack(THEIRS)) end
+for i = 1, 40 do Watch("nameplate" .. i, unpack(THEIRS)) end
+
+---------------------------------------------------------------------------
+-- Auras: new debuffs on you, new buffs on an enemy target or focus. Which
+-- auras are there isn't secret, only what they are.
+---------------------------------------------------------------------------
+local known = {} -- unit -> { [auraInstanceID] = true }: already there
+local seen = {}  -- "guid:auraInstanceID" -> true: counted, so a target with a nameplate counts once
+local LONG = 180 -- seconds: longer buffs are only kept if they're a cooldown or a defensive
+
+local function AuraIDs(unit, filter)
+    return Tbl(Raw(C_UnitAuras and C_UnitAuras.GetUnitAuraInstanceIDs, unit, filter))
+end
+
+-- Notes what's on a unit without counting any of it as new
+local function Baseline(unit, filter)
+    local set = {}
+    for _, id in ipairs(AuraIDs(unit, filter) or {}) do
+        id = Plain(id)
+        if id then set[id] = true end
+    end
+    known[unit] = set
+end
+
+local function OnNewAura(unit, id, kind)
+    local aura = Raw(C_UnitAuras.GetAuraDataByAuraInstanceID, unit, id)
+    if type(aura) ~= "table" then return end
+    local entry, source, duration = { kind = kind, aura = true }, nil, nil
+    -- the fields may be secret, and so may the table itself
+    local ok = pcall(function()
+        entry.icon, entry.text, entry.id = aura.icon, aura.name, Plain(aura.spellId)
+        source, duration = Plain(aura.sourceUnit), Plain(aura.duration)
+    end)
+    if not ok then return ns.DiagCount("new " .. kind .. "s (unreadable)") end
+    if kind == "buff" then
+        entry.guid = EnemyPlayer(unit)
+        if not entry.guid then return end
+        entry.name = Call(UnitName, unit)
+        local key = entry.guid .. ":" .. id
+        if seen[key] then return end
+        seen[key] = true
+        local long = type(duration) == "number" and (duration == 0 or duration > LONG)
+        if long and not (entry.id and ns.BuffTag(entry.id)) then return end
+    elseif type(source) == "string" then
+        if Call(UnitIsUnit, source, "player") then return end -- your own, such as a bandage's
+        if Call(UnitIsPlayer, source) == false then return end -- a mob's
+        entry.guid, entry.name = Call(UnitGUID, source), Call(UnitName, source)
+    end
+    Add(buffer, entry)
+    ns.DiagCount("new " .. kind .. "s (" .. (entry.id and "readable" or "hidden") .. " spell, "
+        .. (entry.guid and "known" or "unknown") .. " caster)")
+end
+
+local function OnAuras(unit, filter, kind)
+    if not ns.db then return end
+    local old, now = known[unit], {}
+    if kind == "buff" and not EnemyPlayer(unit) then return end
+    local ids = AuraIDs(unit, filter)
+    if not ids then return ns.DiagCount("aura lists (hidden)") end
+    known[unit] = now
+    for _, id in ipairs(ids) do
+        id = Plain(id)
+        if id then
+            now[id] = true
+            if old and not old[id] then OnNewAura(unit, id, kind) end
+        end
+    end
+end
+
+local function WatchAuras(unit, filter, kind)
+    local f = CreateFrame("Frame")
+    ns.RegisterUnitEvents(f, unit, "UNIT_AURA")
+    f:SetScript("OnEvent", function() OnAuras(unit, filter, kind) end)
+end
+
+WatchAuras("player", "HARMFUL", "debuff")
+WatchAuras("target", "HELPFUL", "buff")
+WatchAuras("focus", "HELPFUL", "buff")
+for i = 1, 40 do WatchAuras("nameplate" .. i, "HELPFUL", "buff") end
+
+---------------------------------------------------------------------------
+-- Hits on you and heals on enemies. The game says when, and the school, but not
+-- the spell; the amount is secret.
+---------------------------------------------------------------------------
+local struck = {} -- guid -> { at, unit }: which unit token spoke first this frame
+
+local function OnCombat(unit, action, flag, amount, school)
+    if not ns.db then return end
+    action = Plain(action)
     if unit == "player" then
-        if event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then OnMyInterrupt(spell, by) end
-    elseif KIND[event] then
-        OnEnemyCast(event, unit, spell)
+        if action ~= "WOUND" then return end
+        Add(buffer, { kind = "struck", amount = amount, school = Plain(school), crit = Plain(flag) == "CRITICAL" or nil })
+        return ns.DiagCount("hits on you seen")
+    end
+    if action ~= "HEAL" then return end
+    local guid, now = EnemyPlayer(unit), GetTime()
+    if not guid then return end
+    local s = struck[guid]
+    if s and s.at == now and s.unit ~= unit then return end
+    struck[guid] = { at = now, unit = unit }
+    Add(buffer, { guid = guid, name = Call(UnitName, unit), kind = "heal", amount = amount })
+    ns.DiagCount("enemy heals seen")
+end
+
+local function WatchCombat(unit)
+    local f = CreateFrame("Frame")
+    ns.RegisterUnitEvents(f, unit, "UNIT_COMBAT")
+    f:SetScript("OnEvent", function(_, _, _, ...) OnCombat(unit, ...) end)
+end
+
+WatchCombat("player")
+WatchCombat("target")
+WatchCombat("focus")
+for i = 1, 40 do WatchCombat("nameplate" .. i) end
+
+local ev = CreateFrame("Frame")
+ns.RegisterEvents(ev, "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "COMBAT_TEXT_UPDATE", "UNIT_SPELLCAST_SUCCEEDED")
+ev:SetScript("OnEvent", function(_, event, a)
+    if event == "PLAYER_ENTERING_WORLD" then
+        Baseline("player", "HARMFUL")
+    elseif event == "PLAYER_TARGET_CHANGED" then
+        Baseline("target", "HELPFUL")
+    elseif event == "PLAYER_FOCUS_CHANGED" then
+        Baseline("focus", "HELPFUL")
+    elseif event == "NAME_PLATE_UNIT_ADDED" then
+        a = Plain(a)
+        if type(a) == "string" and EnemyPlayer(a) then Baseline(a, "HELPFUL") end
+    elseif event == "NAME_PLATE_UNIT_REMOVED" then
+        a = Plain(a)
+        if type(a) == "string" then known[a] = nil end
+    elseif event == "COMBAT_TEXT_UPDATE" then
+        -- only for /pm diag: does floating combat text reach addons, and what's in it?
+        local kind = Plain(a)
+        ns.DiagCount("combat text (" .. tostring(kind or "hidden type") .. ")")
+        local info = Raw(C_CombatText and C_CombatText.GetCurrentEventInfo)
+        ns.Diag("combat text data", ns.IsSecret(info) and "hidden" or type(info))
+    elseif ns.IsSecret(a) then
+        ns.DiagCount("cast events with a hidden unit")
     end
 end)
 
--- The casts and interrupts of a fight, with t: seconds into the fight
+---------------------------------------------------------------------------
+-- For the recap
+---------------------------------------------------------------------------
+-- A fight's enemy events, interrupts on you, and your casts, in order, with
+-- t: seconds into the fight
 function ns.CollectCasts(from, to)
-    local casts, stopped = {}, {}
-    for _, c in ipairs(buffer) do
-        if c.at >= from - PRE_FIGHT and c.at <= to + 1 then
-            casts[#casts + 1] = { t = c.at - from, guid = c.guid, name = c.name, class = c.class, spell = c.spell, kind = c.kind }
+    local function window(list, start)
+        local out = {}
+        for _, c in ipairs(list) do
+            if c.at >= start and c.at <= to + 1 then
+                local copy = { t = c.at - from }
+                for k, v in pairs(c) do copy[k] = v end
+                out[#out + 1] = copy
+            end
         end
+        return out
     end
-    for _, i in ipairs(interrupts) do
-        if i.at >= from and i.at <= to + 1 then
-            stopped[#stopped + 1] = { t = i.at - from, guid = i.guid, id = i.id }
-        end
-    end
-    return casts, stopped
+    return window(buffer, from - PRE_FIGHT), window(interrupts, from), window(mine, from - PRE_FIGHT)
 end
 
 -- Forgets what's older than a time
 function ns.TrimCasts(before)
     while buffer[1] and buffer[1].at < before do table.remove(buffer, 1) end
+    while mine[1] and mine[1].at < before do table.remove(mine, 1) end
     while interrupts[1] and interrupts[1].at < before do table.remove(interrupts, 1) end
     wipe(thisFrame)
+    wipe(struck)
+    wipe(seen)
 end

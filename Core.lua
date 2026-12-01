@@ -12,16 +12,35 @@ local addonName, ns = ...
 
 ns.TITLE = "Jdru Postmortem"
 ns.TAGLINE = "After a PvP fight, see what the enemy used on you."
-ns.DESCRIPTION = "When a fight with an enemy player ends, a small popup offers a breakdown: what they hit you with, what they cast, how long you were controlled, and the combat log."
-ns.ADDON_ICON = "Interface\\Icons\\Ability_Rogue_FeignDeath" -- keep in step with the .toc IconTexture
+ns.DESCRIPTION = "When a fight with an enemy player ends, a small popup offers a breakdown: what they cast and what it did to you."
+ns.ADDON_ICON = "Interface\\Icons\\Ability_Butcher_Exsanguination" -- keep in step with the .toc IconTexture
 ns.CHAT_PREFIX = "|cffffd100" .. ns.TITLE .. ":|r "
 ns.UNKNOWN_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
+
+-- The look: WoW Forever's copper, not Retail's or Classic's silver. The window
+-- template uses Forever's own art; the rest is coloured copper here.
+ns.THEME = {
+    window = "PortraitFrameTemplate",
+    scroll = "ScrollFrameTemplate",
+    scrollBar = "MinimalScrollBar",
+    meterBar = "UI-HUD-CoolDownManager-Bar", -- an atlas
+    background = "Interface\\FrameGeneral\\UI-Background-Rock",
+    edge = "Interface\\Tooltips\\UI-Tooltip-Border",
+    copper = { 0.78, 0.49, 0.27 },
+    shade = { 0, 0, 0, 0.35 }, -- behind the rows
+    frameTint = nil,           -- { r, g, b } to colour the window border too
+}
 
 -- Saved per account. New settings go here; don't rename old ones, or players lose them.
 local DEFAULTS = {
     toast = true,
     sound = true,
     keep = 20, -- fights kept
+    showMine = false, -- the fight window shows your attacks too
+    minimap = true,
+    minimapAngle = 195, -- degrees around the minimap
+    minimapPinned = false,
+    toastPinned = false,
 }
 
 ---------------------------------------------------------------------------
@@ -35,6 +54,15 @@ function ns.RegisterEvents(frame, ...)
     for i = 1, select("#", ...) do
         local e = select(i, ...)
         if not valid or valid(e) then pcall(frame.RegisterEvent, frame, e) end
+    end
+end
+
+-- The same, for one unit's events
+function ns.RegisterUnitEvents(frame, unit, ...)
+    local valid = C_EventUtils and C_EventUtils.IsEventValid
+    for i = 1, select("#", ...) do
+        local e = select(i, ...)
+        if not valid or valid(e) then pcall(frame.RegisterUnitEvent, frame, e, unit) end
     end
 end
 
@@ -69,7 +97,7 @@ function ns.Call(fn, ...) return ns.Plain(ns.Raw(fn, ...)) end
 
 function ns.Print(text) print(ns.CHAT_PREFIX .. text) end
 
--- Recap -> what can't be saved: casts, CC icons and combat log lines. Gone on /reload.
+-- Recap -> what can't be saved: hidden spells and CC icons. Gone on /reload.
 ns.live = setmetatable({}, { __mode = "k" })
 
 ---------------------------------------------------------------------------
@@ -116,6 +144,30 @@ function ns.SetClassIcon(tex, class)
     end
 end
 
+-- A class's colour as r, g, b; copper if it has none
+function ns.ClassColor(class)
+    local c = class and (CUSTOM_CLASS_COLORS or RAID_CLASS_COLORS or {})[class]
+    if c then return c.r, c.g, c.b end
+    return unpack(ns.THEME.copper)
+end
+
+-- A class icon inside text, or ""
+function ns.ClassIconText(class)
+    local atlas = class and ("classicon-" .. class:lower())
+    if not (atlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas)) then return "" end
+    return "|A:" .. atlas .. ":14:14|a "
+end
+
+-- Your damage to one enemy of a fight
+function ns.DamageTo(recap, e)
+    if e.mine then return e.mine end
+    local total = 0 -- fights saved by an earlier version
+    for _, sp in ipairs(recap.mySpells or {}) do
+        if sp.target == e.name then total = total + sp.amount end
+    end
+    return total
+end
+
 -- "Bob", in class colour. A pet is "Bob (pet)".
 function ns.EnemyName(e)
     return "|c" .. ns.ClassHex(e.class) .. (e.name or "?") .. (e.pet and " (pet)" or "") .. "|r"
@@ -144,6 +196,8 @@ ev:SetScript("OnEvent", function(self, _, name)
         if ns.db[k] == nil then ns.db[k] = v end
     end
     ns.db.recaps = ns.db.recaps or {}
+    ns.db.folded = ns.db.folded or {} -- the fight window's folded sections
+    ns.db.attempts = ns.db.attempts or {} -- how the last fights' meter reads went
     -- start again on a new game build: what the game allows may have changed
     local build = select(2, GetBuildInfo())
     if not ns.db.diag or ns.db.diag.build ~= build then ns.db.diag = { build = build } end
@@ -154,14 +208,15 @@ end)
 ---------------------------------------------------------------------------
 -- What the key binding and plain /postmortem do
 function ns.Toggle()
-    ns.ToggleWindow()
+    ns.ToggleList()
 end
 
 ns.COMMANDS = {
-    { "/postmortem", "Opens or closes the last fight (/pm for short)" },
+    { "/postmortem", "Opens or closes your fights (/pm for short)" },
     { "/pm test", "Shows a made-up fight" },
     { "/pm toast on, /pm toast off", "Turns the popup on or off" },
-    { "/pm export, /pm export csv", "Copies the last fight as JSON or CSV" },
+    { "/pm move", "Shows the popup so you can drag it" },
+    { "/pm export", "Copies the open fight, or the last one, as JSON" },
     { "/pm clear", "Removes all saved fights" },
     { "/pm diag", "What the game lets the addon see, for bug reports" },
     { "/pm options", "Opens the options panel" },
@@ -177,15 +232,19 @@ SlashCmdList.JDRUPOSTMORTEM = function(msg)
         ns.Test()
     elseif cmd == "toast" then
         ns.db.toast = rest ~= "off"
-        ns.Print(ns.db.toast and "popup on." or "popup off. /pm still opens the last fight.")
+        ns.Print(ns.db.toast and "popup on." or "popup off. /pm still opens your fights.")
+    elseif cmd == "move" then
+        ns.PlaceToast()
     elseif cmd == "export" then
-        ns.ShowExport(ns.db.recaps[1], rest:find("csv") and "csv" or "json")
+        ns.ShowExport(ns.ShownFight() or ns.db.recaps[1])
     elseif cmd == "diag" then
         ns.ShowDiag()
     elseif cmd == "clear" then
         wipe(ns.db.recaps)
-        ns.HideWindow()
-        ns.Print("all saved fights removed.")
+        wipe(ns.db.attempts)
+        ns.db.diag = { build = ns.db.diag.build }
+        ns.ClearWindows()
+        ns.Print("all saved fights and diagnostics removed.")
     elseif cmd == "options" then
         ns.OpenOptions()
     else

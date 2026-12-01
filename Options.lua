@@ -38,21 +38,26 @@ local function Build()
     local desc = Text("GameFontHighlight", icon, -14, ns.DESCRIPTION)
 
     local checks = {}
-    local function Check(anchor, y, key, text)
+    local function Check(anchor, y, key, text, onChange)
         local b = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
         b:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, y)
         local label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         label:SetPoint("LEFT", b, "RIGHT", 6, 0)
         label:SetText(text)
-        b:SetScript("OnClick", function() ns.db[key] = b:GetChecked() and true or false end)
+        b:SetScript("OnClick", function()
+            ns.db[key] = b:GetChecked() and true or false
+            if onChange then onChange() end
+        end)
         checks[#checks + 1] = function() b:SetChecked(ns.db[key]) end
         return b
     end
     local toast = Check(desc, -14, "toast", "Show the popup after a fight with an enemy player")
     local sound = Check(toast, 0, "sound", "Play a sound with it")
 
-    local open = ns.CreateButton(f, "Last fight", 110, function() ns.ShowWindow() end)
-    open:SetPoint("TOPLEFT", sound, "BOTTOMLEFT", 0, -10)
+    local minimap = Check(sound, 0, "minimap", "Show the minimap button", ns.UpdateMinimap)
+
+    local open = ns.CreateButton(f, "Your fights", 110, function() ns.Toggle() end)
+    open:SetPoint("TOPLEFT", minimap, "BOTTOMLEFT", 0, -10)
     local test = ns.CreateButton(f, "Test", 110, function() ns.Test() end)
     test:SetPoint("LEFT", open, "RIGHT", 6, 0)
     local clear = ns.CreateButton(f, "Clear saved fights", 140, function() SlashCmdList.JDRUPOSTMORTEM("clear") end)
@@ -62,7 +67,7 @@ local function Build()
     for i, c in ipairs(ns.COMMANDS) do
         last = Text("GameFontHighlightSmall", last, i == 1 and -8 or -4, "|cffffd100" .. c[1] .. "|r  " .. c[2])
     end
-    Text("GameFontDisableSmall", last, -14, "You can set a key in Options > Keybindings > AddOns. Timelines and logs can't be saved, so they're gone after a /reload.")
+    Text("GameFontDisableSmall", last, -14, "You can set a key in Options > Keybindings > AddOns. Drag the popup to move it. The game hides most enemy spells, so after a /reload those casts only show as hidden.")
 
     local function Update()
         for _, u in ipairs(checks) do u() end

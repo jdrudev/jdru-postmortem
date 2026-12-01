@@ -6,8 +6,7 @@ Data/Abilities.lua, a copy of ClassCodex's file.
 
 local _, ns = ...
 
--- In the order the filter buttons show them
-ns.ROLES = {
+local ROLES = {
     { key = "core",      name = "Core damage" },
     { key = "bigcd",     name = "Big cooldown" },
     { key = "cc",        name = "Crowd control" },
@@ -20,7 +19,7 @@ ns.ROLES = {
     { key = "item",      name = "Item or proc" },
 }
 ns.ROLE_NAME = {}
-for _, r in ipairs(ns.ROLES) do ns.ROLE_NAME[r.key] = r.name end
+for _, r in ipairs(ROLES) do ns.ROLE_NAME[r.key] = r.name end
 
 local AUTO = { [1] = true, [6603] = true, [75] = true, [5019] = true } -- swing, Auto Attack, Auto Shot, Shoot
 
@@ -41,8 +40,26 @@ local IMPLIES = {
     [6572] = { 71 },                                           -- Revenge: Defensive Stance
 }
 
--- Old ranks the client still lists, not real spells
-local HIDDEN = { [12963] = true, [12606] = true }
+local function Set(...)
+    local t = {}
+    for i = 1, select("#", ...) do t[(select(i, ...))] = true end
+    return t
+end
+
+-- Common consumables, by the spell they cast or the buff they leave
+local BANDAGE = Set(746, 1159, 3267, 3268, 7926, 7927, 10838, 10839, 18608, 18610)
+local POTION = Set(439, 440, 441, 2024, 4042, 17534, 437, 438, 2023, 11903, 17530, 17531, -- healing, mana
+    6615, 24364, 2379, 3169, 3680, 11392, 6612, 6613, 17528, 4941, 17540, 11359, 17624,    -- free action, swiftness, invulnerability...
+    17543, 17544, 17545, 17546, 17548, 17549)                                             -- greater protection
+local BUFF_TAG = { defensive = "defensive", bigcd = "cooldown", healing = "heal" }
+
+-- What a buff or cast is, for a tag: "defensive", "potion"... or nil
+function ns.BuffTag(id)
+    if BANDAGE[id] then return "bandage" end
+    if POTION[id] then return "potion" end
+    local _, s = ns.FindAbility(id)
+    return s and BUFF_TAG[s.role] or nil
+end
 
 function ns.SpellName(id)
     return ns.Call(C_Spell and C_Spell.GetSpellName, id) or ("Spell " .. tostring(id))
@@ -78,25 +95,6 @@ function ns.SpellRole(id)
     local class, s = ns.FindAbility(PROC_OF[id] or id)
     if not class then return "item" end
     return ns.ROLE_NAME[s.role] and s.role or "utility", class
-end
-
--- A class's abilities with one role, lowest level first: { id, level }
-function ns.ClassAbilities(class, role)
-    local out, seen = {}, {}
-    for _, tab in ipairs(ns.Abilities[class] or {}) do
-        for _, s in ipairs(tab.spells) do
-            local first = s[1][1]
-            if s.role == role and not s.race and not s.passive and not seen[first] and not HIDDEN[first] then
-                seen[first] = true
-                out[#out + 1] = { id = s[1][#s[1] - 1], level = s[1][2] }
-            end
-        end
-    end
-    table.sort(out, function(a, b)
-        if a.level ~= b.level then return a.level < b.level end
-        return a.id < b.id
-    end)
-    return out
 end
 
 -- What an enemy used besides their hits: forms and stances the hits need, and

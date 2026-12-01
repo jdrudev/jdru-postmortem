@@ -1,6 +1,7 @@
 --[[ Jdru Postmortem: Toast.lua
 
-The popup after a fight. Left-click opens the breakdown, right-click dismisses.
+The popup after a fight. Left-click opens the fight, right-click dismisses, drag
+moves it unless it's pinned.
 ]]
 
 local _, ns = ...
@@ -13,6 +14,9 @@ function ns.MainEnemy(recap)
     local want = recap.outcome == "died" and recap.killer or recap.outcome == "killed" and recap.victim
     for _, e in ipairs(recap.enemies) do
         if want and e.name == want then return e end
+    end
+    for _, e in ipairs(recap.enemies) do
+        if not e.pet then return e end
     end
     return recap.enemies[1]
 end
@@ -32,13 +36,36 @@ function ns.Headline(recap)
     return verb .. ns.EnemyName(e) .. (more > 0 and (" and " .. more .. " more") or "")
 end
 
+local function Place()
+    local pos = ns.db.toastPos -- its centre, from the screen's bottom left
+    toast:ClearAllPoints()
+    if pos then
+        toast:SetPoint("CENTER", UIParent, "BOTTOMLEFT", pos.x, pos.y)
+    else
+        toast:SetPoint("TOP", UIParent, "TOP", 0, -170)
+    end
+end
+
+local function StopDrag(self)
+    if not self.dragging then return end
+    self.dragging = nil
+    self.droppedAt = GetTime()
+    self:StopMovingOrSizing()
+    local x, y = self:GetCenter()
+    if x and y then ns.db.toastPos = { x = x, y = y } end
+    Place()
+end
+
 local function Build()
     local f = CreateFrame("Button", "JdruPostmortemToast", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
     f:SetSize(300, 54)
-    f:SetPoint("TOP", 0, -170)
     f:SetFrameStrata("DIALOG")
+    f:SetMovable(true)
+    f:SetClampedToScreen(true)
+    f:SetDontSavePosition(true) -- saved in JdruPostmortemDB instead
     f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    ns.SetPanelBackdrop(f, 16, 4)
+    f:RegisterForDrag("LeftButton")
+    ns.SetPanelBackdrop(f)
     f.icon = f:CreateTexture(nil, "ARTWORK")
     f.icon:SetSize(32, 32)
     f.icon:SetPoint("LEFT", 12, 0)
@@ -52,15 +79,28 @@ local function Build()
     f.text:SetWidth(234)
     f.text:SetJustifyH("LEFT")
     f.text:SetWordWrap(false)
+    f:SetScript("OnDragStart", function(self)
+        if ns.db.toastPinned then return end
+        self.dragging = true
+        GameTooltip:Hide()
+        self:StartMoving()
+    end)
+    f:SetScript("OnDragStop", StopDrag)
+    f:SetScript("OnHide", StopDrag)
     f:SetScript("OnClick", function(self, button)
+        -- letting go after a drag isn't a click
+        if self.dragging or (self.droppedAt and GetTime() - self.droppedAt < 0.2) then return end
+        if button == "LeftButton" and not self.recap then return end
         self:Hide()
         if button == "LeftButton" then ns.ShowWindow(self.recap) end
     end)
     f:SetScript("OnEnter", function(self)
         self.hovered = true
+        if not self.recap then return end
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText(ns.TITLE)
-        GameTooltip:AddLine("Click for the breakdown. Right-click to dismiss.", 1, 1, 1, true)
+        GameTooltip:AddLine("Click for the fight. Right-click to dismiss.", 1, 1, 1, true)
+        if not ns.db.toastPinned then GameTooltip:AddLine("Drag to move.", 1, 1, 1) end
         GameTooltip:Show()
     end)
     f:SetScript("OnLeave", function(self)
@@ -69,6 +109,11 @@ local function Build()
     end)
     f:Hide()
     return f
+end
+
+local function Get()
+    toast = toast or Build()
+    return toast
 end
 
 local function Fill(recap)
@@ -80,20 +125,36 @@ local function Fill(recap)
     toast.text:SetText(table.concat(bits, "  |  "))
 end
 
-function ns.ShowToast(recap)
-    toast = toast or Build()
+function ns.ShowToast(recap, quiet)
+    Get()
     toast.recap = recap
     Fill(recap)
+    if not toast.dragging then Place() end
     toast:Show()
-    if ns.db.sound and SOUNDKIT and SOUNDKIT.UI_TOAST_GENERIC then pcall(PlaySound, SOUNDKIT.UI_TOAST_GENERIC) end
+    if not quiet and ns.db.sound and SOUNDKIT and SOUNDKIT.UI_TOAST_GENERIC then pcall(PlaySound, SOUNDKIT.UI_TOAST_GENERIC) end
     local shownAt = GetTime()
     toast.shownAt = shownAt
     local function fade()
         if not toast:IsShown() or toast.shownAt ~= shownAt then return end
-        if toast.hovered then return C_Timer.After(1, fade) end
+        if toast.hovered or toast.dragging then return C_Timer.After(1, fade) end
         toast:Hide()
     end
     C_Timer.After(SECONDS, fade)
+end
+
+-- Out of the way in combat, and back afterwards if it wasn't dealt with
+local held
+
+function ns.HoldToast()
+    if not (toast and toast:IsShown() and toast.recap) then return end
+    held = toast.recap
+    toast:Hide()
+end
+
+function ns.ReturnToast()
+    local recap = held
+    held = nil
+    if recap and not toast:IsShown() then ns.ShowToast(recap, true) end
 end
 
 -- Late details (a death, the killing blow) can change the wording
@@ -101,30 +162,55 @@ function ns.RefreshToast(recap)
     if toast and toast:IsShown() and toast.recap == recap then Fill(recap) end
 end
 
+---------------------------------------------------------------------------
+-- Moving it
+---------------------------------------------------------------------------
+-- Shows an empty popup to drag about. It stays until it's right-clicked.
+function ns.PlaceToast()
+    Get()
+    ns.db.toastPinned = false
+    toast.recap, toast.shownAt = nil, nil
+    ns.SetClassIcon(toast.icon, nil)
+    toast.title:SetText("Drag me")
+    toast.text:SetText("Right-click when you're done.")
+    if not toast.dragging then Place() end
+    toast:Show()
+end
+
+function ns.ResetToast()
+    ns.db.toastPos = nil
+    if toast then Place() end
+end
+
 -- A made-up fight, to see how it looks. Never saved.
 function ns.Test()
     local recap = {
         when = time(), zone = "Test", duration = 24, outcome = "died", killer = "Testrogue", sample = true,
+        diedAt = 24,
         enemies = {
-            { name = "Testrogue", class = "ROGUE", level = 60, race = "Undead", total = 2950, dealt = 1800, spells = {
+            { name = "Testrogue", class = "ROGUE", level = 60, race = "Undead", total = 2950, dealt = 1800, mine = 1800, spells = {
                 { id = 1752, amount = 1250 }, { id = 8676, amount = 900 }, { id = 6603, amount = 800 } } },
-            { name = "Testpriest", class = "PRIEST", level = 58, race = "Troll", total = 640, dealt = 0, spells = {
+            { name = "Testpriest", class = "PRIEST", level = 58, race = "Troll", total = 640, dealt = 0, mine = 0, spells = {
                 { id = 585, amount = 640 } } },
         },
-        mySpells = { { id = 6603, amount = 1800, target = "Testrogue" } },
+        mySpells = { { id = 6603, amount = 1400 }, { id = 772, amount = 400 } },
         interrupts = 1, ccCount = 2, ccSeconds = 6.5,
-        interrupted = { { t = 8, enemy = 1 } },
         deathHits = { { id = 1752, source = "Testrogue", amount = 410, before = 1.8, hp = 520 }, { id = 6603, source = "Testrogue", amount = 160, before = 0, hp = 110 } },
         maxHealth = 3600,
     }
     ns.live[recap] = {
         casts = {
-            { t = -1, guid = "a", name = "Testrogue", class = "ROGUE", spell = 1784, kind = "cast" },
-            { t = 0.5, guid = "a", name = "Testrogue", class = "ROGUE", spell = 8676, kind = "cast" },
-            { t = 9, guid = "b", name = "Testpriest", class = "PRIEST", spell = 139, kind = "cast" },
+            { t = -1, guid = "a", name = "Testrogue", spell = 1784, kind = "cast" },
+            { t = 0.5, guid = "a", name = "Testrogue", spell = 8676, kind = "cast" },
+            { t = 2.5, guid = "a", name = "Testrogue", spell = 1752, kind = "cast" },
+            { t = 7, guid = "b", name = "Testpriest", spell = 585, kind = "cast" },
+            { t = 9, guid = "b", name = "Testpriest", spell = 139, kind = "cast" },
+            { t = 11, kind = "debuff", spell = 589 },
+            { t = 14, guid = "a", name = "Testrogue", kind = "buff", spell = 5277 },
         },
-        cc = { { t = 1.2, icon = "Interface\\Icons\\Ability_CheapShot", text = "Stunned" } },
-        log = {},
+        myCasts = { { t = 1, spell = 100 }, { t = 4.2, spell = 772 } },
     }
+    ns.sample = recap -- in the list until you reload
     ns.ShowToast(recap)
+    ns.RefreshWindow()
 end

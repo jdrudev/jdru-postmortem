@@ -14,7 +14,7 @@ for i = 1, 40 do UNITS[#UNITS + 1] = "nameplate" .. i end
 function ns.NewSnapshot() return { info = {}, auras = {}, debuffs = {}, byName = {} } end
 
 -- "Name-Realm" and "Name Realm" -> "Name"
-local function ShortName(name) return type(name) == "string" and name:match("^[^%s%-]+") or nil end
+function ns.ShortName(name) return type(name) == "string" and name:match("^[^%s%-]+") or nil end
 
 local function ReadAuras(unit, filter, onEach)
     for i = 1, 40 do
@@ -38,7 +38,7 @@ function ns.TakeSnapshot(snap, phase)
             local level, race = Call(UnitLevel, u), Call(UnitRace, u)
             if type(level) == "number" and level > 0 then info.level = level end
             if type(race) == "string" and race ~= "" then info.race = race end
-            local short = ShortName(Call(UnitName, u))
+            local short = ns.ShortName(Call(UnitName, u))
             if short then
                 local prev = snap.byName[short]
                 snap.byName[short] = (prev == nil or prev == guid) and guid or false -- false: two share it
@@ -72,7 +72,7 @@ function ns.AttachSnapshot(recap, snap)
     local only = #recap.enemies == 1
     for _, e in ipairs(recap.enemies) do
         if not e.pet then
-            e.guid = e.guid or snap.byName[ShortName(e.name) or ""] or nil
+            e.guid = e.guid or snap.byName[ns.ShortName(e.name) or ""] or nil
             local info = e.guid and snap.info[e.guid]
             if info then e.level, e.race = info.level or e.level, info.race or e.race end
             e.auras = e.guid and snap.auras[e.guid] or e.auras
