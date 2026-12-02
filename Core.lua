@@ -219,6 +219,7 @@ ns.COMMANDS = {
     { "/pm move", "Shows the popup so you can drag it" },
     { "/pm export", "Copies the open fight, or the last one, as JSON" },
     { "/pm clear", "Removes all saved fights, rivals and stats" },
+    { "/pm meter", "Turns the game's damage meter on, which Postmortem needs" },
     { "/pm diag", "What the game lets the addon see, for bug reports" },
     { "/pm options", "Opens the options panel" },
 }
@@ -248,6 +249,8 @@ SlashCmdList.JDRUPOSTMORTEM = function(msg)
         ns.db.diag = { build = ns.db.diag.build }
         ns.ClearWindows()
         ns.Print("all saved fights, rivals, stats and diagnostics removed.")
+    elseif cmd == "meter" then
+        ns.MeterButton()
     elseif cmd == "options" then
         ns.OpenOptions()
     else

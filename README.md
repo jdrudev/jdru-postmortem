@@ -88,12 +88,12 @@ Go to **Options > AddOns > Jdru Postmortem** or type `/pm options`.
 | `/pm move` | Shows the popup so you can drag it |
 | `/pm export` | Copies the open fight, or the last one, as JSON |
 | `/pm clear` | Removes all saved fights, rivals and stats |
-| `/pm diag` | What the game lets the addon see, for bug reports |
+| `/pm meter` | Turns the game's damage meter on, which Postmortem needs | What the game lets the addon see, for bug reports |
 | `/pm options` | Opens the options panel |
 
 ## Is something wrong?
 
-- **No fights appear.** Turn on the game's own damage meter: the addon reads it.
+- **"Fight not recorded" or no fights appear.** Postmortem reads the game's damage meter. Click **Turn on** in your fights, or type `/pm meter`. If the game won't allow it, turn it on in the game's options.
 - **Old fights say "Hidden spell".** The game hides enemy spells, so they can be shown but not saved. After a `/reload` only the time and the caster are left.
 - **An instant spell is missing.** The game only tells addons about enemy casts with a cast time. Some instant ones show as a debuff, a buff or a hit.
 - **A cast is missing.** Casts only show for your target, your focus and enemies with a nameplate.

@@ -36,6 +36,7 @@ local function Build()
     end
     Text("GameFontDisableSmall", title, -4, ns.TAGLINE)
     local desc = Text("GameFontHighlight", icon, -14, ns.DESCRIPTION)
+    local meter = Text("GameFontHighlight", desc, -10, "")
 
     local checks = {}
     local function Check(anchor, y, key, text, onChange)
@@ -51,7 +52,7 @@ local function Build()
         checks[#checks + 1] = function() b:SetChecked(ns.db[key]) end
         return b
     end
-    local toast = Check(desc, -14, "toast", "Show the popup after a fight with an enemy player")
+    local toast = Check(meter, -10, "toast", "Show the popup after a fight with an enemy player")
     local sound = Check(toast, 0, "sound", "Play a sound with it")
 
     local minimap = Check(sound, 0, "minimap", "Show the minimap button", ns.UpdateMinimap)
@@ -71,6 +72,10 @@ local function Build()
 
     local function Update()
         for _, u in ipairs(checks) do u() end
+        local state = ns.MeterState()
+        meter:SetText(state == "on" and "Damage meter: |cff50ff50on|r"
+            or state == "off" and "Damage meter: |cffff5050off|r. Postmortem needs it: type /pm meter to turn it on."
+            or "Damage meter: |cffff5050this game has none|r, so fights can't be recorded.")
     end
     f:SetScript("OnShow", Update)
     Update()

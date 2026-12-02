@@ -90,6 +90,10 @@ local function Build()
     f:SetScript("OnClick", function(self, button)
         -- letting go after a drag isn't a click
         if self.dragging or (self.droppedAt and GetTime() - self.droppedAt < 0.2) then return end
+        if button == "LeftButton" and self.action then
+            self:Hide()
+            return self.action()
+        end
         if button == "LeftButton" and not self.recap then return end
         self:Hide()
         if button == "LeftButton" then ns.ShowWindow(self.recap) end
@@ -129,7 +133,7 @@ end
 
 function ns.ShowToast(recap, quiet)
     Get()
-    toast.recap = recap
+    toast.recap, toast.action = recap, nil
     Fill(recap)
     if not toast.dragging then Place() end
     toast:Show()
@@ -142,6 +146,25 @@ function ns.ShowToast(recap, quiet)
         toast:Hide()
     end
     C_Timer.After(SECONDS, fade)
+end
+
+-- After a fight with an enemy player that couldn't be recorded. It stays until dealt with.
+function ns.ShowMeterToast(state)
+    Get()
+    toast.recap, toast.shownAt = nil, nil
+    toast.icon:SetTexCoord(0, 1, 0, 1)
+    toast.icon:SetTexture("Interface\\Icons\\INV_Misc_PocketWatch_01")
+    if state == "off" then
+        toast.title:SetText("|cffff5050Fight not recorded|r")
+        toast.text:SetText("The damage meter is off. Click to turn it on.")
+        toast.action = ns.MeterButton
+    else
+        toast.title:SetText("|cffff5050Fight not recorded|r")
+        toast.text:SetText("This game has no damage meter.")
+        toast.action = nil
+    end
+    if not toast.dragging then Place() end
+    toast:Show()
 end
 
 -- Out of the way in combat, and back afterwards if it wasn't dealt with
@@ -171,7 +194,7 @@ end
 function ns.PlaceToast()
     Get()
     ns.db.toastPinned = false
-    toast.recap, toast.shownAt = nil, nil
+    toast.recap, toast.action, toast.shownAt = nil, nil, nil
     ns.SetClassIcon(toast.icon, nil)
     toast.title:SetText("Drag me")
     toast.text:SetText("Right-click when you're done.")

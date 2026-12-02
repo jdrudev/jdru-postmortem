@@ -13,6 +13,31 @@ function ns.MeterAvailable()
         and Enum ~= nil and Enum.DamageMeterType ~= nil
 end
 
+-- "on", "off" (the player can turn it on) or "missing" (this game has none)
+function ns.MeterState()
+    if not ns.MeterAvailable() or Call(C_DamageMeter.IsDamageMeterAvailable) == false then return "missing" end
+    return Call(C_CVar and C_CVar.GetCVar, "damageMeterEnabled") == "0" and "off" or "on"
+end
+
+-- Turns the game's damage meter on. Returns true if it's on now, or false and why not.
+function ns.TurnMeterOn()
+    if InCombatLockdown() then return false, "not in combat" end
+    if ns.MeterState() == "off" then pcall(C_CVar.SetCVar, "damageMeterEnabled", "1") end
+    if ns.MeterState() == "on" then return true end
+    return false, "the game didn't allow it"
+end
+
+-- /pm meter, and the buttons: turns it on and says how that went
+function ns.MeterButton()
+    local ok, why = ns.TurnMeterOn()
+    if ok then
+        ns.Print("the damage meter is on. Your next fight will be recorded.")
+    else
+        ns.Print("couldn't turn the damage meter on (" .. why .. "). Turn it on in the game's options.")
+    end
+    ns.RefreshWindow()
+end
+
 -- A session is a number, or "current" for the one the meter is on
 local function CurrentType()
     return Enum.DamageMeterSessionType and Enum.DamageMeterSessionType.Current or 1

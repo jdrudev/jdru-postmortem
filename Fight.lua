@@ -439,9 +439,16 @@ local function TryRead(f, attempt, run)
     if UnitAffectingCombat("player") then
         return ns.Diag("last meter read", "waiting: back in combat") -- tried again when it ends
     end
-    if not ns.MeterAvailable() then
-        Note(f, "the game has no damage meter")
-        return StopWaiting(f)
+    local state = ns.MeterState()
+    if state ~= "on" then
+        Note(f, state == "off" and "the damage meter is off" or "the game has no damage meter")
+        StopWaiting(f)
+        -- an enemy player was seen, so say why there's nothing to show
+        local casts = ns.CollectCasts(f.from, f.to)
+        for _, c in ipairs(casts) do
+            if c.guid then return ns.ShowMeterToast(state) end
+        end
+        return
     end
     local nextAt = READ_AT[attempt + 1]
     local function retry(why)
@@ -531,6 +538,14 @@ ev:SetScript("OnEvent", function(_, event, a, b)
     elseif event == "PLAYER_LOGIN" then
         C_Timer.After(1, function()
             if count == 0 and not UnitAffectingCombat("player") then ns.MarkAllRead() end
+        end)
+        C_Timer.After(3, function()
+            local state = ns.MeterState()
+            if state == "off" then
+                ns.Print("needs the game's damage meter, which is off. Type /pm meter to turn it on.")
+            elseif state == "missing" then
+                ns.Print("this game has no damage meter, so fights can't be recorded.")
+            end
         end)
     elseif event == "DAMAGE_METER_RESET" then
         ns.ForgetRead()

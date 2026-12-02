@@ -869,6 +869,23 @@ local function RefreshList()
         y = 0
         list.pool.Reset()
         list.pool.SetWidth(list.contentWidth)
+        local state = ns.MeterState()
+        list.meter = list.meter or ns.CreateButton(list.content, "Turn on", 80, ns.MeterButton)
+        list.meter:SetFrameLevel(list.content:GetFrameLevel() + 5) -- above the rows
+        list.meter:Hide()
+        if state ~= "on" then
+            local note
+            note, y = list.pool.Text(y, "GameFontNormal", state == "off" and "|cffff5050The damage meter is off, so fights aren't recorded.|r"
+                or "|cffff5050This game has no damage meter, so fights can't be recorded.|r")
+            note.name:SetWidth(list.contentWidth - 100)
+            ns.TintRow(note, 1, 0.2, 0.2, 0.25)
+            if state == "off" then
+                list.meter:ClearAllPoints()
+                list.meter:SetPoint("RIGHT", note, "RIGHT", -4, 0)
+                list.meter:Show()
+            end
+            y = y + 6
+        end
         for _, recap in ipairs(ns.Fights()) do add(recap) end
         if #ns.Fights() == 0 then
             _, y = list.pool.Text(y, "GameFontHighlight", "No fights yet. One is saved after you fight an enemy player.")
