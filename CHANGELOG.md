@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 (beta)
+
+- Nothing you'll notice: a small code tidy and release housekeeping.
+
 ## 0.1.0 (beta)
 
 The first release. It's a beta, so tell me what breaks.
