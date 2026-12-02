@@ -19,7 +19,7 @@ function ns.CreatePanel(name, w, h, strata)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", f.StartMoving)
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    f:SetTitle(ns.TITLE)
+    f:SetTitle(ns.TITLE_VERSION)
     f.portrait = f.PortraitContainer.portrait
     local tint = ns.THEME.frameTint
     if tint and f.NineSlice and f.NineSlice.SetBorderColor then f.NineSlice:SetBorderColor(unpack(tint)) end

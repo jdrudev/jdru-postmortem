@@ -94,7 +94,7 @@ end
 
 -- What the game let the addon see, to paste into a bug report
 function ns.ShowDiag()
-    local out, keys = { ns.TITLE .. " diagnostics" }, {}
+    local out, keys = { ns.TITLE .. " " .. tostring(ns.VERSION) .. " diagnostics" }, {}
     local version, build, _, interface = GetBuildInfo()
     out[#out + 1] = string.format("game: %s.%s (interface %s)", tostring(version), tostring(build), tostring(interface))
     out[#out + 1] = "damage meter API: " .. tostring(ns.MeterAvailable())

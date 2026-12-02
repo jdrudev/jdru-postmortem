@@ -4,7 +4,7 @@ The page under Options > AddOns > Jdru Postmortem: what the addon does, its
 settings and every slash command.
 ]]
 
-local addonName, ns = ...
+local _, ns = ...
 
 local category -- Settings category, for ns.OpenOptions
 
@@ -20,11 +20,7 @@ local function Build()
 
     local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", icon, "TOPRIGHT", 10, -2)
-    local get = C_AddOns and C_AddOns.GetAddOnMetadata
-    local version = get and get(addonName, "Version")
-    -- the release tag, e.g. "v0.1.0"; a local copy still has the packager's placeholder
-    version = version and (version:find("@") and "dev" or "v" .. version:gsub("^v", ""))
-    title:SetText(ns.TITLE .. (version and ("  |cff999999" .. version .. "|r") or ""))
+    title:SetText(ns.TITLE_VERSION)
 
     local function Text(font, anchor, y, text)
         local fs = f:CreateFontString(nil, "OVERLAY", font)

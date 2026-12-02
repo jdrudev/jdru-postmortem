@@ -15,6 +15,16 @@ ns.TAGLINE = "After a PvP fight, see what the enemy used on you."
 ns.DESCRIPTION = "When a fight with an enemy player ends, a small popup offers a breakdown: what they cast and what it did to you."
 ns.ADDON_ICON = "Interface\\Icons\\Ability_Butcher_Exsanguination" -- keep in step with the .toc IconTexture
 ns.CHAT_PREFIX = "|cffffd100" .. ns.TITLE .. ":|r "
+
+-- The release tag from the .toc, e.g. "v0.2.0"; a local copy still has the packager's
+-- placeholder, so it's "dev"
+do
+    local version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addonName, "Version")
+    ns.VERSION = type(version) == "string" and (version:find("@") and "dev" or "v" .. version:gsub("^v", "")) or nil
+end
+-- The title with the version after it, in grey
+ns.TITLE_VERSION = ns.TITLE .. (ns.VERSION and "  |cff999999" .. ns.VERSION .. "|r" or "")
+
 ns.UNKNOWN_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 -- The look: WoW Forever's copper, not Retail's or Classic's silver. The window

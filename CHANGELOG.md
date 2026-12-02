@@ -5,6 +5,7 @@
 - **Attacks that didn't land are in the log:** dodged, parried, blocked, missed, resisted, immune and more, on you or on an enemy. Several in a row become one line, such as "Immune x4".
 - **Likely bubbles:** an enemy paladin being immune is marked as a likely bubble, and a mage as a likely Ice Block.
 - **Hidden buffs:** in combat the game often hides enemy buffs from addons, so a bubble or other defensive can be missing from the log. The fight now says whose buffs were hidden.
+- **Version in the title:** every Postmortem window shows its version, and so does `/pm diag`.
 
 ## 0.1.1 (beta)
 
