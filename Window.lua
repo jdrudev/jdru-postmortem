@@ -646,9 +646,9 @@ local function BuildList()
     f.sub:SetWidth(LIST_W - 220)
     local function Tab(text, x, stats)
         local b = ns.CreateButton(f, text, 64, function()
+            if (f.stats or false) == stats then return end
             f.stats = stats
-            f.tabs[true]:SetEnabled(not stats)
-            f.tabs[false]:SetEnabled(stats)
+            f.ShowTab()
             f.ScrollToTop()
             ns.RefreshWindow()
         end)
@@ -656,7 +656,13 @@ local function BuildList()
         return b
     end
     f.tabs = { [false] = Tab("Fights", -82, false), [true] = Tab("Stats", -14, true) }
-    f.tabs[false]:SetEnabled(false)
+    -- the open one is lit
+    function f.ShowTab()
+        for stats, b in pairs(f.tabs) do
+            if (f.stats or false) == stats then b:LockHighlight() else b:UnlockHighlight() end
+        end
+    end
+    f.ShowTab()
     -- the title's ladder; clicks and drags go through to the window
     local hover = CreateFrame("Frame", nil, f)
     hover:SetPoint("TOPLEFT", f.head)
@@ -690,12 +696,28 @@ local function Outcome(recap)
     return deaths > 0 and "|cff50ff50Enemy died|r" or "|cffffffffFought|r"
 end
 
+-- The enemy the fight is about, and "and 2 more" for the rest
 local function Names(recap)
-    local out, petsOnly = {}, Players(recap) == 0
+    local e = ns.MainEnemy(recap)
+    local more = (Players(recap) == 0 and #recap.enemies or Players(recap)) - 1
+    return ns.ClassIconText(e.class) .. ns.EnemyName(e) .. ns.RivalIconText(e)
+        .. (more > 0 and "  |cff999999and " .. more .. " more|r" or "")
+end
+
+-- Everyone in a fight, for its row's tooltip
+local function AddWho(recap)
+    GameTooltip:SetText("Who was there")
+    local petsOnly = Players(recap) == 0
     for _, e in ipairs(recap.enemies) do
-        if petsOnly or not e.pet then out[#out + 1] = ns.ClassIconText(e.class) .. ns.EnemyName(e) .. ns.RivalIconText(e) end
+        if petsOnly or not e.pet then
+            GameTooltip:AddDoubleLine(ns.ClassIconText(e.class) .. ns.EnemyName(e) .. ns.RivalIconText(e), ns.EnemyKind(e), 1, 1, 1, 0.6, 0.6, 0.6)
+            local title, _, record = ns.Rival(e)
+            if title then
+                GameTooltip:AddLine(string.format("    %s: |cff50ff50%d won|r, |cffff5050%d lost|r", title, record.won, record.lost), 1, 0.3, 0.3)
+            end
+        end
     end
-    return table.concat(out, "   ")
+    GameTooltip:AddLine("Click for the fight.", 0.5, 0.5, 0.5)
 end
 
 -- Titles for how it's going: the first whose test passes. rank: its place on the
@@ -836,13 +858,11 @@ local function RefreshList()
         r.lead:SetText(Outcome(recap))
         r.value:SetText("|cff999999" .. When(recap) .. "|r")
         r.name:ClearAllPoints()
-        r.name:SetPoint("TOPLEFT", 100, -6)
-        r.name:SetSize(list.contentWidth - 100 - 96, 0)
-        r.name:SetWordWrap(true)
+        r.name:SetPoint("LEFT", 100, 0)
+        r.name:SetSize(list.contentWidth - 100 - 96, 24) -- one line: long names end in "..."
         r.name:SetText(Names(recap))
-        local h = math.max(24, math.ceil(r.name:GetStringHeight() or 0) + 10)
-        r:SetHeight(h)
-        y = y - 22 + h + 2
+        r:SetHeight(24)
+        y = y + 4
         if recap.outcome == "died" then
             ns.TintRow(r, 1, 0.25, 0.25, 0.22)
         elseif recap.outcome == "killed" then
@@ -850,19 +870,7 @@ local function RefreshList()
         else
             ns.TintRow(r, 0.6, 0.6, 0.6, 0.12)
         end
-        local rivals = {}
-        for _, e in ipairs(recap.enemies) do
-            local title, _, record = ns.Rival(e)
-            if title then rivals[#rivals + 1] = { e, title, record } end
-        end
-        if #rivals > 0 then
-            r.onEnter = function()
-                for i, x in ipairs(rivals) do
-                    if i == 1 then GameTooltip:SetText(ns.EnemyName(x[1])) else GameTooltip:AddLine(ns.EnemyName(x[1])) end
-                    ns.AddRivalLines(x[2], x[3])
-                end
-            end
-        end
+        r.onEnter = function() AddWho(recap) end
         r.onClick = function() ns.ShowWindow(recap) end
     end
     list.Fit(function()
