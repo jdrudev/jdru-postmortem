@@ -6,6 +6,7 @@
 ## IconTexture: Interface\Icons\Ability_Butcher_Exsanguination
 ## SavedVariables: JdruPostmortemDB
 ## OptionalDeps: JdruClassCodex
+## X-Curse-Project-ID: 1845769
 
 Data\Abilities.lua
 Core.lua
