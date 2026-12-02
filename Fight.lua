@@ -16,7 +16,8 @@ A saved recap:
                 auras, debuffs, gear, dead, killedByYou, diedAt, buffsHidden } }
   mySpells, mySpellsAll, hidden, unattributed, interrupts (yours on them)
   myCasts = { { t, seq, spell, guid } } (those not hidden; guid: see Casts.lua)
-  casts = { { t, seq, guid, name, kind, spell or hidden = true, school, crit, action, you } } (theirs)
+  casts = { { t, seq, guid, name, kind, spell or hidden = true, school, crit, partial, action, you, bySpell } }
+          (theirs, and hits on them: see Casts.lua)
   deathHits (oldest first), maxHealth
   cc = { { t, dur, type, spell } } (on you), ccSpans = { { from, to, freed } }, ccCount, ccSeconds, interrupted = { { t, id, enemy } }
 Hidden spells and CC icons can't be saved: they are in ns.live[recap].
@@ -248,7 +249,7 @@ local function SavedCasts(recap, casts, yours, cc, ccSpans)
         if type(id) ~= "number" then id = nil end
         recap.casts[#recap.casts + 1] = { t = round(c.t), seq = c.seq, guid = c.guid, name = c.name,
             kind = c.kind ~= "cast" and c.kind or nil, spell = id, hidden = id == nil or nil,
-            school = c.school, crit = c.crit, action = c.action, you = c.you }
+            school = c.school, crit = c.crit, partial = c.partial, action = c.action, you = c.you, bySpell = c.bySpell }
     end
 end
 

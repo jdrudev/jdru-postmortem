@@ -72,8 +72,84 @@ end
 
 local TAG = { stopped = "|cffff9900stopped|r", channel = "|cff999999channel|r", buff = "|cff80ff80buff|r", debuff = "|cffff8080debuff|r" }
 
--- What an enemy being immune most likely means, by class
-local IMMUNE_HINT = { PALADIN = "bubble?", MAGE = "Ice Block?" }
+-- What an enemy being immune most likely means, by class: a short guess, and why
+local IMMUNE_HINT = {
+    PALADIN = { "bubble?", "On a paladin, most likely Divine Shield." },
+    MAGE = { "Ice Block?", "On a mage, most likely Ice Block." },
+}
+-- What a hit on you of a school most likely was, by the enemy's class: a short guess,
+-- why, and an icon. The game never names the spell.
+local HIT_HINT = {
+    ROGUE = { [8] = { "Poison", "Nature damage from a rogue is most likely a poison.", "Ability_Poisons" } },
+    PALADIN = { [2] = { "Seal", "Holy damage from a paladin is most likely a seal or Judgement.", "Ability_ThunderBolt" } },
+}
+
+-- When a row happened, or the span of a grouped one
+local function Span(c)
+    if c.count then return string.format("%d times, %.1fs to %.1fs", c.count, c.t, c.last) end
+    return string.format("At %.1fs", c.t)
+end
+
+-- A hit that landed but was partly stopped: its label, and the tooltip's word
+local PARTIAL = { BLOCK = { "Blocked hit", "blocked" }, ABSORB = { "Absorbed hit", "absorbed" }, RESIST = { "Resisted hit", "resisted" } }
+
+-- A hit on you, or several in a row: "Hit you", "Crit you x3", "Blocked hit", "Poison crit? x2"
+local function DrawStruck(r, c)
+    local school, icon = School(c.school)
+    local hint = c.who and HIT_HINT[c.who.class] and HIT_HINT[c.who.class][c.school]
+    local partial = PARTIAL[c.partial]
+    local label = hint and hint[1] .. (c.crit and " crit" or "") .. "?"
+        or partial and partial[1] or c.crit and "Crit you" or "Hit you"
+    r.icon:SetTexture(hint and "Interface\\Icons\\" .. hint[3] or icon)
+    r.name:SetText(label .. (c.count and " x" .. c.count or ""))
+    r.onEnter = function()
+        GameTooltip:SetText(school .. (c.crit and " (critical)" or ""))
+        GameTooltip:AddLine(Span(c), 1, 1, 1)
+        if partial then GameTooltip:AddLine("It landed, but part of it was " .. partial[2] .. ".", 1, 1, 1, true) end
+        if hint then GameTooltip:AddLine(hint[2], 0.5, 0.8, 1, true) end
+        GameTooltip:AddLine("The game doesn't say which spell. Press + on an enemy for the spells that hit you.", 0.8, 0.8, 0.8, true)
+    end
+end
+
+-- A hit on an enemy, or several in a row: "Hit them", "Crit Lassim x2". Yours when
+-- you're alone. named: as DrawAvoided.
+local function DrawHitThem(r, c, named)
+    local school, icon = School(c.school)
+    local name = ns.ShortName(c.who and c.who.name or c.name) or "them"
+    r.icon:SetTexture(icon)
+    r.name:SetText((c.crit and "Crit " or "Hit ") .. (named and name or "them") .. (c.count and " x" .. c.count or ""))
+    r.onEnter = function()
+        GameTooltip:SetText(school .. " on " .. name .. (c.crit and " (critical)" or ""))
+        GameTooltip:AddLine(Span(c), 1, 1, 1)
+        GameTooltip:AddLine("The game doesn't say whose hit it was: in a group it may be a friend's.", 0.8, 0.8, 0.8, true)
+    end
+end
+
+-- An attack that didn't land, or several in a row. Theirs on you: "You dodged x2".
+-- Yours on them: "Lassim immune x4", or "They were immune" when named is false (one
+-- enemy, or their name is in the who column already).
+local function DrawAvoided(r, c, named)
+    local a = ns.AVOIDED[c.action] or { named = "%s: " .. tostring(c.action), they = tostring(c.action), you = tostring(c.action), icon = "Ability_MeleeDamage" }
+    local name = ns.ShortName(c.who and c.who.name or c.name) or "them"
+    local label = c.you and a.you or named and string.format(a.named, name) or a.they
+    local hint = not c.you and c.action == "IMMUNE" and c.who and IMMUNE_HINT[c.who.class]
+    r.icon:SetTexture("Interface\\Icons\\" .. a.icon)
+    r.name:SetText(label .. (c.count and " x" .. c.count or ""))
+    -- the guess wins the value column; then the span is only in the tooltip
+    if hint then
+        r.value:SetText("|cff80d0ff" .. hint[1] .. "|r")
+    elseif c.count and c.last > c.t then
+        r.value:SetText(string.format("|cff999999to %.1fs|r", c.last))
+    end
+    r.onEnter = function()
+        GameTooltip:SetText(c.you and a.you or string.format(a.named, name))
+        GameTooltip:AddLine(Span(c), 1, 1, 1)
+        if hint then GameTooltip:AddLine(hint[2], 0.5, 0.8, 1, true) end
+        GameTooltip:AddLine(c.you and c.bySpell and "An enemy's spell on you that didn't land. The game doesn't say whose."
+            or c.you and "An enemy's attack on you that didn't land. The game doesn't say whose."
+            or "An attack on them that didn't land. The game doesn't say whose: in a group it may be a friend's.", 0.8, 0.8, 0.8, true)
+    end
+end
 
 -- An enemy's first name in class colour, or the full one if another shares it
 local function LogName(e)
@@ -113,22 +189,23 @@ local function DrawControl(r, c)
     if label or not drawn then r.name:SetText("|cffff9900" .. (label or "Effect") .. "|r") end
 end
 
--- Events, in order. Two-sided: yours go on the right. many: say who did each.
+-- Events, in order. Two-sided: each goes on the side of whoever acted, so yours
+-- (your casts, and your attacks they dodged) go on the right. many: say who did each.
 local function DrawEvents(y, events, sided, many)
     local drew, r = true, nil
     for _, c in ipairs(events) do
-        local left = not (sided and c.mine)
+        local left = not (sided and (c.mine or c.yours))
         r, y = win.secretPool.Row(y, not sided and "lead" or left and "left" or "right", many and left and WHO_W or nil)
         local time = c.phase or string.format("%.1fs", c.t)
         r.lead:SetText(c.held and "|cffff9900" .. time .. "|r" or time)
         if c.held then ns.MarkHeld(r, sided) end
         if c.kind == "death" then
             ns.TintRow(r, c.good and 0.2 or 1, c.good and 1 or 0.2, 0.2, 0.35)
+        elseif c.mine or c.yours then
+            local cr, cg, cb = ns.ClassColor((select(2, UnitClass("player"))))
+            ns.TintRow(r, cr, cg, cb, 0.2)
         elseif c.who then
             local cr, cg, cb = ns.ClassColor(c.who.class)
-            ns.TintRow(r, cr, cg, cb, 0.2)
-        elseif c.mine then
-            local cr, cg, cb = ns.ClassColor((select(2, UnitClass("player"))))
             ns.TintRow(r, cr, cg, cb, 0.2)
         else
             ns.TintRow(r, 0.5, 0.5, 0.5, 0.15)
@@ -157,21 +234,22 @@ local function DrawEvents(y, events, sided, many)
                 r.name:SetWidth(math.max(1, r.nameW - 40))
             end
             r.value:SetText("|cffff5050" .. ns.Num(c.amount) .. "|r" .. (over and " |cff999999(" .. ns.Num(over) .. " overkill)|r" or ""))
-        elseif c.kind == "struck" or c.kind == "heal" then -- the amount is secret, and isn't saved
-            local text, icon = School(c.school)
-            if c.kind == "heal" then text, icon = "Healed", "Interface\\Icons\\Spell_Holy_FlashHeal" end
-            r.icon:SetTexture(icon)
-            r.name:SetText(text .. (c.crit and " (crit)" or "") .. (c.count and " x" .. c.count or ""))
+        elseif c.kind == "struck" or c.kind == "heal" or c.kind == "hitThem" then -- the amount is secret, and isn't saved
+            if c.kind == "heal" then
+                r.icon:SetTexture("Interface\\Icons\\Spell_Holy_FlashHeal")
+                r.name:SetText("Healed" .. (c.count and " x" .. c.count or ""))
+                r.value:SetTextColor(0.3, 1, 0.3)
+            elseif c.kind == "hitThem" then
+                DrawHitThem(r, c, many and not left)
+                r.value:SetTextColor(1, 0.82, 0)
+            else
+                DrawStruck(r, c)
+                r.value:SetTextColor(1, 0.4, 0.4)
+            end
             if c.count and c.last > c.t then r.value:SetText(string.format("|cff999999to %.1fs|r", c.last)) end
-            if c.kind == "heal" then r.value:SetTextColor(0.3, 1, 0.3) else r.value:SetTextColor(1, 0.4, 0.4) end
             if c.live then drew = pcall(r.value.SetText, r.value, c.amount) and drew end
-        elseif c.kind == "avoid" then -- an attack that didn't land: the game doesn't say whose
-            local a = ns.AVOIDED[c.action] or { tostring(c.action), tostring(c.action), "Ability_MeleeDamage" }
-            r.icon:SetTexture("Interface\\Icons\\" .. a[3])
-            local hint = not c.you and c.action == "IMMUNE" and c.who and IMMUNE_HINT[c.who.class]
-            r.name:SetText((c.you and a[2] or a[1]) .. (c.count and " x" .. c.count or "")
-                .. (hint and " |cff80d0ff(" .. hint .. ")|r" or ""))
-            if c.count and c.last > c.t then r.value:SetText(string.format("|cff999999to %.1fs|r", c.last)) end
+        elseif c.kind == "avoid" then
+            DrawAvoided(r, c, many and not left) -- the who column names them on the left
         else
             id = c.id or ns.Plain(c.spell)
             drew = DrawSpell(r, c) and drew
@@ -293,15 +371,16 @@ local function AimedAt(recap, c, e)
     return ns.DamageTo(recap, e) > 0
 end
 
--- Neighbouring saved hits of one school from nobody known become one row. Live ones
--- keep their own row, for the amount. So do neighbouring attacks that didn't land the
--- same way on the same player, live or not.
+-- Neighbouring saved hits alike (one school, the same player) become one row. Live
+-- ones keep their own row, for the amount. So do neighbouring attacks that didn't
+-- land the same way on the same player, live or not.
 local function Same(c, p)
     if c.kind ~= p.kind or c.held ~= p.held then return false end
-    if c.kind == "struck" then
-        return not (c.live or p.live or c.who or p.who) and c.school == p.school and c.crit == p.crit
+    if c.kind == "struck" or c.kind == "hitThem" then
+        return not (c.live or p.live) and c.who == p.who
+            and c.school == p.school and c.crit == p.crit and c.partial == p.partial
     end
-    return c.kind == "avoid" and c.action == p.action and c.who == p.who and c.you == p.you
+    return c.kind == "avoid" and c.action == p.action and c.who == p.who and c.you == p.you and c.bySpell == p.bySpell
 end
 
 local function GroupHits(events)
@@ -328,7 +407,7 @@ local function Timeline(recap, withMine)
         for k, v in pairs(c) do copy[k] = v end
         copy.who, copy.source, copy.order = who, source, #out + 1
         out[#out + 1] = copy
-        if not c.mine and c.kind ~= "death" and c.kind ~= "cc" and c.kind ~= "free" then theirs = theirs + 1 end
+        if not c.mine and c.kind ~= "death" and c.kind ~= "cc" and c.kind ~= "free" and c.kind ~= "hitThem" then theirs = theirs + 1 end
         return copy
     end
     local diedAt = recap.diedAt or recap.duration or 0
@@ -356,8 +435,15 @@ local function Timeline(recap, withMine)
             again = keep <= 0
             keep = keep - 1
         end
-        -- casts by players who weren't in this fight are left out
-        if not again and (who or unknown) and (not focus or not who or who == focus) then add(c, who).live = live ~= nil end
+        -- casts by players who weren't in this fight are left out. Your hits on them
+        -- show with your attacks.
+        local yours = c.kind == "hitThem" or (c.kind == "avoid" and not c.you) -- you acted
+        if not again and (who or unknown) and (not focus or not who or who == focus)
+            and (withMine or c.kind ~= "hitThem") then
+            local copy = add(c, who)
+            copy.live = live ~= nil
+            copy.yours = yours or nil
+        end
     end
     for _, h in ipairs(recap.deathHits or {}) do
         local t, who = diedAt - (h.before or 0), nil

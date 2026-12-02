@@ -25,7 +25,7 @@ Appears after a fight with an enemy player: who it was, how long it lasted and h
 
 - **Damage:** you at the top, then every enemy with the damage each way. Press **+** for spells.
 - **The log:** casts, buffs, heals, debuffs, crowd control and hits on you, in order, plus attacks that didn't land (dodged, parried, immune...) with how many in a row. If you died, your last hits by spell, with the overkill. Orange marks what happened while you were controlled, roots included.
-- **Your attacks:** tick the box to see them alongside, in one timeline.
+- **Your attacks:** tick the box to see your casts and hits alongside, in one timeline. Each row is on the side of whoever acted: theirs on the left, yours on the right, so their attack you dodged is on the left and your attack they dodged is on the right. Hover over a hit or a dodge for more.
 - **One enemy at a time:** with several enemies, click one to see only their log, the hits nobody is known for, and your attacks while you had them targeted.
 - **Pets:** their last hits are credited to their owner, when only one enemy fits.
 

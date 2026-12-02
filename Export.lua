@@ -70,8 +70,12 @@ local function Expand(recap)
     for _, c in ipairs(recap.casts or {}) do
         if c.kind == "avoid" then -- an attack that didn't land, on them or on you
             local a = ns.AVOIDED[c.action]
+            local text = a and (c.you and a.you or string.format(a.named, ns.ShortName(c.name) or "them"))
             out.enemyCasts[#out.enemyCasts + 1] = { at = c.t, on = c.you and "you" or c.name, kind = "avoid",
-                result = a and (c.you and a[2] or a[1]) or c.action }
+                result = text or c.action, spell = c.bySpell }
+        elseif c.kind == "hitThem" or c.kind == "struck" then -- the game hides the spell and the amount
+            out.enemyCasts[#out.enemyCasts + 1] = { at = c.t, on = c.kind == "struck" and "you" or c.name, kind = "hit",
+                school = c.school, crit = c.crit, partly = c.partial }
         else
             out.enemyCasts[#out.enemyCasts + 1] = { at = c.t, by = c.name, kind = c.kind or "cast", spellID = c.spell, spell = Spell(c.spell) or "hidden" }
         end

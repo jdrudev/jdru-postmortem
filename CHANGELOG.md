@@ -2,8 +2,10 @@
 
 ## 0.2.0 (beta)
 
-- **Attacks that didn't land are in the log:** dodged, parried, blocked, missed, resisted, immune and more, on you or on an enemy. Several in a row become one line, such as "Immune x4".
-- **Likely bubbles:** an enemy paladin being immune is marked as a likely bubble, and a mage as a likely Ice Block.
+- **Attacks that didn't land are in the log:** dodged, parried, blocked, missed, resisted, immune and more, on you or on an enemy, spells included. Hits partly blocked, absorbed or resisted say so. Several in a row become one line, such as "Immune x4".
+- **Your hits:** with **Your attacks** ticked, your hits on them show on your side too, auto attacks included.
+- **Likely bubbles:** an enemy paladin being immune is marked as a likely bubble, and a mage as a likely Ice Block. A rogue's Nature hit on you is marked as a likely poison, and a paladin's Holy hit as a likely seal.
+- **Clearer log:** each row is on the side of whoever acted, and says who did what to whom ("Hit you", "You dodged", "Lassim parried"). Hover over a hit or a dodge for more.
 - **Hidden buffs:** in combat the game often hides enemy buffs from addons, so a bubble or other defensive can be missing from the log. The fight now says whose buffs were hidden.
 - **Version in the title:** every Postmortem window shows its version, and so does `/pm diag`.
 

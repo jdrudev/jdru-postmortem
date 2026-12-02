@@ -19,10 +19,11 @@ local MAX_EVENTS = 1000
 
 -- What enemies did: { at, seq, guid, name, kind, spell }, or for auras
 -- { at, seq, guid, name, kind, aura = true, icon, text, id }. Hits on you and heals on
--- them are { at, seq, guid, name, kind, amount, school, crit }. An attack that didn't
--- land is { at, seq, guid, name, kind, action }, or { at, seq, kind, action, you = true }
--- when it was aimed at you.
--- kind: cast, stopped, channel, debuff, buff, struck, heal, avoid.
+-- them are { at, seq, guid, name, kind, amount, school, crit }; a hit on you can have
+-- partial (BLOCK, ABSORB, RESIST). Hits on them (yours, when alone) are hitThem, the same.
+-- An attack that didn't land is { at, seq, guid, name, kind, action }, or
+-- { at, seq, kind, action, you = true, bySpell } when it was aimed at you.
+-- kind: cast, stopped, channel, debuff, buff, struck, heal, hitThem, avoid.
 -- guid is nil for a debuff the game won't say who cast. spell, icon, text and
 -- amount may be secret: never compare or save them.
 local buffer = {}
@@ -34,19 +35,19 @@ local interrupts = {}   -- your casts that were interrupted: { at, guid, id }
 local thisFrame = {}    -- guid -> { at, unit, kind }: what it did this frame
 local buffReads = {}    -- each look at an enemy's buffs: { at, guid, hidden }
 
--- Attacks that didn't land, as the game names them: what to call one on an enemy,
--- one aimed at you, and an icon
+-- Attacks that didn't land, as the game names them. named: on an enemy, with their
+-- first name; they: on the one enemy; you: aimed at you. Kept short to fit a log row.
 ns.AVOIDED = {
-    DODGE = { "Dodged", "You dodged", "Ability_Rogue_Feint" },
-    PARRY = { "Parried", "You parried", "Ability_Parry" },
-    BLOCK = { "Blocked", "You blocked", "Ability_Defend" },
-    MISS = { "Missed", "Missed you", "Ability_MeleeDamage" },
-    RESIST = { "Resisted", "You resisted", "Spell_Shadow_AntiShadow" },
-    IMMUNE = { "Immune", "You were immune", "Spell_Holy_DivineIntervention" },
-    ABSORB = { "Absorbed", "You absorbed", "Spell_Holy_PowerWordShield" },
-    EVADE = { "Evaded", "You evaded", "Ability_Rogue_Feint" },
-    DEFLECT = { "Deflected", "You deflected", "Ability_Parry" },
-    REFLECT = { "Reflected", "You reflected", "Spell_Frost_FrostWard" },
+    DODGE = { named = "%s dodged", they = "They dodged", you = "You dodged", icon = "Ability_Rogue_Feint" },
+    PARRY = { named = "%s parried", they = "They parried", you = "You parried", icon = "Ability_Parry" },
+    BLOCK = { named = "%s blocked", they = "They blocked", you = "You blocked", icon = "Ability_Defend" },
+    MISS = { named = "Missed %s", they = "Missed them", you = "Missed you", icon = "Ability_MeleeDamage" },
+    RESIST = { named = "%s resisted", they = "They resisted", you = "You resisted", icon = "Spell_Shadow_AntiShadow" },
+    IMMUNE = { named = "%s immune", they = "They were immune", you = "You were immune", icon = "Spell_Holy_DivineIntervention" },
+    ABSORB = { named = "%s absorbed", they = "They absorbed", you = "You absorbed", icon = "Spell_Holy_PowerWordShield" },
+    EVADE = { named = "%s evaded", they = "They evaded", you = "You evaded", icon = "Ability_Rogue_Feint" },
+    DEFLECT = { named = "%s deflected", they = "They deflected", you = "You deflected", icon = "Ability_Parry" },
+    REFLECT = { named = "%s reflected", they = "They reflected", you = "You reflected", icon = "Spell_Frost_FrostWard" },
 }
 
 local KIND = {
@@ -232,22 +233,26 @@ for i = 1, 40 do WatchAuras("nameplate" .. i, "HELPFUL", "buff") end
 -- who attacked; the amount is secret.
 ---------------------------------------------------------------------------
 local struck = {} -- "guid:action" -> { at, unit }: which unit token spoke first this frame
+local PARTIAL = { BLOCK = true, ABSORB = true, RESIST = true } -- flags on a hit that was partly stopped
 
 local function OnCombat(unit, action, flag, amount, school)
     if not ns.db then return end
     action = Plain(action)
     if type(action) ~= "string" then return end
+    flag = Plain(flag)
+    local crit = flag == "CRITICAL" or nil
     if unit == "player" then
         if action == "WOUND" then
-            Add(buffer, { kind = "struck", amount = amount, school = Plain(school), crit = Plain(flag) == "CRITICAL" or nil })
-            return ns.DiagCount("hits on you seen")
+            local partial = PARTIAL[flag] and flag or nil -- landed, but partly blocked, absorbed or resisted
+            Add(buffer, { kind = "struck", amount = amount, school = Plain(school), crit = crit, partial = partial })
+            return ns.DiagCount("hits on you seen" .. (partial and " (" .. partial .. ")" or ""))
         end
         if not ns.AVOIDED[action] then return end
         Add(buffer, { kind = "avoid", action = action, you = true })
         return ns.DiagCount("attacks on you that didn't land (" .. action .. ")")
     end
-    local heal = action == "HEAL"
-    if not heal and not ns.AVOIDED[action] then return end
+    local heal, hit = action == "HEAL", action == "WOUND"
+    if not (heal or hit or ns.AVOIDED[action]) then return end
     local guid, now = EnemyPlayer(unit), GetTime()
     if not guid then return end
     local key = guid .. ":" .. action
@@ -259,8 +264,24 @@ local function OnCombat(unit, action, flag, amount, school)
         Add(buffer, { guid = guid, name = name, kind = "heal", amount = amount })
         return ns.DiagCount("enemy heals seen")
     end
+    if hit then -- yours when you're alone; the game doesn't say whose
+        Add(buffer, { guid = guid, name = name, kind = "hitThem", amount = amount, school = Plain(school), crit = crit })
+        return ns.DiagCount("hits on enemies seen")
+    end
     Add(buffer, { guid = guid, name = name, kind = "avoid", action = action })
     ns.DiagCount("attacks on enemies that didn't land (" .. action .. ")")
+end
+
+-- An enemy's spell on you that didn't land. UNIT_COMBAT only gives melee ones, but
+-- the combat text names spells too: SPELL_RESISTED, SPELL_IMMUNE...
+local SPELL_TEXT = { RESISTED = "RESIST", ABSORBED = "ABSORB", BLOCKED = "BLOCK" }
+local function OnCombatText(kind)
+    if not ns.db or type(kind) ~= "string" or kind:sub(1, 6) ~= "SPELL_" then return end
+    local action = kind:sub(7)
+    action = SPELL_TEXT[action] or action
+    if not ns.AVOIDED[action] then return end
+    Add(buffer, { kind = "avoid", action = action, you = true, bySpell = true })
+    ns.DiagCount("spells on you that didn't land (" .. action .. ")")
 end
 
 local function WatchCombat(unit)
@@ -292,6 +313,7 @@ ev:SetScript("OnEvent", function(_, event, a)
     elseif event == "COMBAT_TEXT_UPDATE" then
         -- only for /pm diag: does floating combat text reach addons, and what's in it?
         local kind = Plain(a)
+        OnCombatText(kind)
         ns.DiagCount("combat text (" .. tostring(kind or "hidden type") .. ")")
         local info = Raw(C_CombatText and C_CombatText.GetCurrentEventInfo)
         ns.Diag("combat text data", ns.IsSecret(info) and "hidden" or type(info))

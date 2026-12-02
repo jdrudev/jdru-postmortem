@@ -208,7 +208,8 @@ function ns.ResetToast()
 end
 
 -- A made-up fight, to see how it looks. Never saved. record: see ns.Rival.
--- It has four enemies, with a rival of each kind, and no CC
+-- It has five enemies, with a rival of each kind, and no CC. Bubblebottom has the longest
+-- name a player can have, to check the log's rows still fit.
 local function Sample()
     local recap = {
         when = time(), zone = "Test", duration = 24, outcome = "died", killer = "Stabitha Postmort", sample = true,
@@ -223,6 +224,8 @@ local function Sample()
                 total = 400, dealt = 0, mine = 0, spells = { { id = 116, amount = 400 } }, buffsHidden = true },
             { name = "Bonkers Postmort", guid = "d", record = { fights = 2, won = 0, lost = 1 }, class = "WARRIOR", level = 60, race = "Tauren",
                 total = 300, dealt = 0, mine = 0, spells = { { id = 6603, amount = 300 } } },
+            { name = "Bubblebottom Postmort", guid = "e", class = "PALADIN", level = 60, race = "Human",
+                total = 120, dealt = 600, mine = 600, spells = { { id = 20271, amount = 120 } } },
         },
         mySpells = { { id = 6603, amount = 1400 }, { id = 772, amount = 400 } },
         interrupts = 1, ccCount = 0, ccSeconds = 0,
@@ -238,10 +241,19 @@ local function Sample()
             { t = 9, guid = "b", name = "Smitey", spell = 139, kind = "cast" },
             { t = 11, kind = "debuff", spell = 589 },
             { t = 14, guid = "a", name = "Stabitha", kind = "buff", spell = 5277 },
+            { t = 12.5, kind = "avoid", action = "RESIST", you = true, bySpell = true },
+            { t = 13.2, guid = "a", name = "Stabitha", kind = "hitThem", school = 1 },
+            { t = 13.6, guid = "a", name = "Stabitha", kind = "hitThem", school = 8, crit = true },
             { t = 15.1, kind = "avoid", action = "PARRY", you = true },
             { t = 16.4, guid = "c", name = "Brrtram", kind = "avoid", action = "IMMUNE" },
             { t = 17.9, guid = "c", name = "Brrtram", kind = "avoid", action = "IMMUNE" },
             { t = 19.2, guid = "c", name = "Brrtram", kind = "avoid", action = "IMMUNE" },
+            { t = 19.8, guid = "e", name = "Bubblebottom", kind = "hitThem", school = 1, crit = true },
+            { t = 20.1, guid = "e", name = "Bubblebottom", kind = "avoid", action = "DODGE" },
+            { t = 20.5, guid = "e", name = "Bubblebottom", kind = "avoid", action = "IMMUNE" },
+            { t = 21.3, guid = "e", name = "Bubblebottom", kind = "avoid", action = "IMMUNE" },
+            { t = 22.0, guid = "e", name = "Bubblebottom", kind = "avoid", action = "IMMUNE" },
+            { t = 22.6, guid = "e", name = "Bubblebottom", kind = "avoid", action = "IMMUNE" },
         },
         myCasts = { { t = 1, spell = 100, guid = "a" }, { t = 4.2, spell = 772, guid = "a" } },
     }
