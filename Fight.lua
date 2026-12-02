@@ -13,13 +13,14 @@ A saved recap:
   when, zone, duration, diedAt (seconds in), outcome ("died", "killed" or
   "fought"), killer, victim
   enemies = { { name, guid, class, level, race, pet, total, dealt, mine, spells,
-                auras, debuffs, gear, dead, killedByYou, diedAt } }
+                auras, debuffs, gear, dead, killedByYou, diedAt, buffsHidden } }
   mySpells, mySpellsAll, hidden, unattributed, interrupts (yours on them)
   myCasts = { { t, seq, spell, guid } } (those not hidden; guid: see Casts.lua)
-  casts = { { t, seq, guid, name, kind, spell or hidden = true } } (theirs)
+  casts = { { t, seq, guid, name, kind, spell or hidden = true, school, crit, action, you } } (theirs)
   deathHits (oldest first), maxHealth
   cc = { { t, dur, type, spell } } (on you), ccSpans = { { from, to, freed } }, ccCount, ccSeconds, interrupted = { { t, id, enemy } }
 Hidden spells and CC icons can't be saved: they are in ns.live[recap].
+An enemy's buffsHidden: the game hid their buffs at some point in the fight, so a defensive may be missing.
 ]]
 
 local _, ns = ...
@@ -247,7 +248,16 @@ local function SavedCasts(recap, casts, yours, cc, ccSpans)
         if type(id) ~= "number" then id = nil end
         recap.casts[#recap.casts + 1] = { t = round(c.t), seq = c.seq, guid = c.guid, name = c.name,
             kind = c.kind ~= "cast" and c.kind or nil, spell = id, hidden = id == nil or nil,
-            school = c.school, crit = c.crit }
+            school = c.school, crit = c.crit, action = c.action, you = c.you }
+    end
+end
+
+-- Adds one fight's buff reads to those of the fights joined before it
+local function AddBuffReads(into, from)
+    for guid, n in pairs(from) do
+        local have = into[guid] or { read = 0, hidden = 0 }
+        into[guid] = have
+        have.read, have.hidden = have.read + n.read, have.hidden + n.hidden
     end
 end
 
@@ -260,6 +270,10 @@ local function Update(recap)
         if not recap.deathHits then recap.deathHits, recap.maxHealth = ns.ReadDeath(live.deathID) end
     end
     for _, snap in ipairs(live.snaps) do ns.AttachSnapshot(recap, snap) end
+    for _, e in ipairs(recap.enemies) do
+        local n = e.guid and not e.pet and live.buffReads and live.buffReads[e.guid]
+        if n and n.hidden > 0 then e.buffsHidden = true end
+    end
     SetInterrupted(recap, live.stopped)
     SetOutcome(recap, live)
 end
@@ -348,13 +362,16 @@ end
 local function Finish(f, data)
     local casts, stopped, yours = ns.CollectCasts(f.from, f.to)
     local cc, ccSeconds, ccSpans = ns.CollectControl(f.from, f.to)
+    local reads = ns.CollectBuffReads(f.from, f.to)
     local recap, live = JoinTarget(f, data)
     if recap then
         Join(recap, live, f, data, casts, stopped, yours)
+        live.buffReads = live.buffReads or {}
+        AddBuffReads(live.buffReads, reads)
     else
         recap = { zone = Call(GetRealZoneText), enemies = data.enemies, mySpells = data.mySpells, mySpellsAll = data.mySpellsAll,
             interrupts = data.interrupts, ccCount = 0, ccSeconds = 0 }
-        live = { from = f.from, to = f.to, casts = casts, myCasts = yours, stopped = stopped, snaps = { f.snap } }
+        live = { from = f.from, to = f.to, casts = casts, myCasts = yours, stopped = stopped, snaps = { f.snap }, buffReads = reads }
         ns.live[recap] = live
         Save(recap)
     end

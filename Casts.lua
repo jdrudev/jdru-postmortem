@@ -19,8 +19,10 @@ local MAX_EVENTS = 1000
 
 -- What enemies did: { at, seq, guid, name, kind, spell }, or for auras
 -- { at, seq, guid, name, kind, aura = true, icon, text, id }. Hits on you and heals on
--- them are { at, seq, guid, name, kind, amount, school, crit }.
--- kind: cast, stopped, channel, debuff, buff, struck, heal.
+-- them are { at, seq, guid, name, kind, amount, school, crit }. An attack that didn't
+-- land is { at, seq, guid, name, kind, action }, or { at, seq, kind, action, you = true }
+-- when it was aimed at you.
+-- kind: cast, stopped, channel, debuff, buff, struck, heal, avoid.
 -- guid is nil for a debuff the game won't say who cast. spell, icon, text and
 -- amount may be secret: never compare or save them.
 local buffer = {}
@@ -30,6 +32,22 @@ local sent = {}         -- cast ID -> that guid as the cast began
 local seq = 0           -- counts events as they arrive, yours and theirs, to order those in one frame
 local interrupts = {}   -- your casts that were interrupted: { at, guid, id }
 local thisFrame = {}    -- guid -> { at, unit, kind }: what it did this frame
+local buffReads = {}    -- each look at an enemy's buffs: { at, guid, hidden }
+
+-- Attacks that didn't land, as the game names them: what to call one on an enemy,
+-- one aimed at you, and an icon
+ns.AVOIDED = {
+    DODGE = { "Dodged", "You dodged", "Ability_Rogue_Feint" },
+    PARRY = { "Parried", "You parried", "Ability_Parry" },
+    BLOCK = { "Blocked", "You blocked", "Ability_Defend" },
+    MISS = { "Missed", "Missed you", "Ability_MeleeDamage" },
+    RESIST = { "Resisted", "You resisted", "Spell_Shadow_AntiShadow" },
+    IMMUNE = { "Immune", "You were immune", "Spell_Holy_DivineIntervention" },
+    ABSORB = { "Absorbed", "You absorbed", "Spell_Holy_PowerWordShield" },
+    EVADE = { "Evaded", "You evaded", "Ability_Rogue_Feint" },
+    DEFLECT = { "Deflected", "You deflected", "Ability_Parry" },
+    REFLECT = { "Reflected", "You reflected", "Spell_Frost_FrostWard" },
+}
 
 local KIND = {
     UNIT_SPELLCAST_SUCCEEDED = "cast",
@@ -121,8 +139,10 @@ for _, unit in ipairs({ "target", "focus" }) do Watch(unit, unpack(THEIRS)) end
 for i = 1, 40 do Watch("nameplate" .. i, unpack(THEIRS)) end
 
 ---------------------------------------------------------------------------
--- Auras: new debuffs on you, new buffs on an enemy target or focus. Which
--- auras are there isn't secret, only what they are.
+-- Auras: new debuffs on you, new buffs on an enemy target or focus. Out of
+-- combat, which auras are there isn't secret, only what they are. In combat an
+-- enemy's list is usually hidden too, so their buffs then go unseen: a bubble, say.
+-- Addons can't get round that. Others only hand the game a filter and let it draw.
 ---------------------------------------------------------------------------
 local known = {} -- unit -> { [auraInstanceID] = true }: already there
 local seen = {}  -- "guid:auraInstanceID" -> true: counted, so a target with a nameplate counts once
@@ -171,11 +191,19 @@ local function OnNewAura(unit, id, kind)
         .. (entry.guid and "known" or "unknown") .. " caster)")
 end
 
+-- Notes whether an enemy's buffs could be read, so a recap can say when they couldn't
+local function NoteBuffRead(guid, hidden)
+    if #buffReads >= MAX_EVENTS then table.remove(buffReads, 1) end
+    buffReads[#buffReads + 1] = { at = GetTime(), guid = guid, hidden = hidden }
+end
+
 local function OnAuras(unit, filter, kind)
     if not ns.db then return end
     local old, now = known[unit], {}
-    if kind == "buff" and not EnemyPlayer(unit) then return end
+    local guid = kind == "buff" and EnemyPlayer(unit)
+    if kind == "buff" and not guid then return end
     local ids = AuraIDs(unit, filter)
+    if guid then NoteBuffRead(guid, not ids) end
     if not ids then return ns.DiagCount("aura lists (hidden)") end
     known[unit] = now
     for _, id in ipairs(ids) do
@@ -199,27 +227,40 @@ WatchAuras("focus", "HELPFUL", "buff")
 for i = 1, 40 do WatchAuras("nameplate" .. i, "HELPFUL", "buff") end
 
 ---------------------------------------------------------------------------
--- Hits on you and heals on enemies. The game says when, and the school, but not
--- the spell; the amount is secret.
+-- Hits on you, heals on enemies, and attacks either way that didn't land (dodged,
+-- parried, immune...). The game says when, and the school, but not the spell or
+-- who attacked; the amount is secret.
 ---------------------------------------------------------------------------
-local struck = {} -- guid -> { at, unit }: which unit token spoke first this frame
+local struck = {} -- "guid:action" -> { at, unit }: which unit token spoke first this frame
 
 local function OnCombat(unit, action, flag, amount, school)
     if not ns.db then return end
     action = Plain(action)
+    if type(action) ~= "string" then return end
     if unit == "player" then
-        if action ~= "WOUND" then return end
-        Add(buffer, { kind = "struck", amount = amount, school = Plain(school), crit = Plain(flag) == "CRITICAL" or nil })
-        return ns.DiagCount("hits on you seen")
+        if action == "WOUND" then
+            Add(buffer, { kind = "struck", amount = amount, school = Plain(school), crit = Plain(flag) == "CRITICAL" or nil })
+            return ns.DiagCount("hits on you seen")
+        end
+        if not ns.AVOIDED[action] then return end
+        Add(buffer, { kind = "avoid", action = action, you = true })
+        return ns.DiagCount("attacks on you that didn't land (" .. action .. ")")
     end
-    if action ~= "HEAL" then return end
+    local heal = action == "HEAL"
+    if not heal and not ns.AVOIDED[action] then return end
     local guid, now = EnemyPlayer(unit), GetTime()
     if not guid then return end
-    local s = struck[guid]
+    local key = guid .. ":" .. action
+    local s = struck[key]
     if s and s.at == now and s.unit ~= unit then return end
-    struck[guid] = { at = now, unit = unit }
-    Add(buffer, { guid = guid, name = Call(UnitName, unit), kind = "heal", amount = amount })
-    ns.DiagCount("enemy heals seen")
+    struck[key] = { at = now, unit = unit }
+    local name = Call(UnitName, unit)
+    if heal then
+        Add(buffer, { guid = guid, name = name, kind = "heal", amount = amount })
+        return ns.DiagCount("enemy heals seen")
+    end
+    Add(buffer, { guid = guid, name = name, kind = "avoid", action = action })
+    ns.DiagCount("attacks on enemies that didn't land (" .. action .. ")")
 end
 
 local function WatchCombat(unit)
@@ -279,9 +320,23 @@ function ns.CollectCasts(from, to)
     return window(buffer, from - PRE_FIGHT), window(interrupts, from), window(mine, from - PRE_FIGHT)
 end
 
+-- How often each enemy's buffs were read and hidden in a fight: guid -> { read, hidden }
+function ns.CollectBuffReads(from, to)
+    local out = {}
+    for _, r in ipairs(buffReads) do
+        if r.at >= from and r.at <= to then
+            local n = out[r.guid] or { read = 0, hidden = 0 }
+            out[r.guid] = n
+            if r.hidden then n.hidden = n.hidden + 1 else n.read = n.read + 1 end
+        end
+    end
+    return out
+end
+
 -- Forgets what's older than a time
 function ns.TrimCasts(before)
     while buffer[1] and buffer[1].at < before do table.remove(buffer, 1) end
+    while buffReads[1] and buffReads[1].at < before do table.remove(buffReads, 1) end
     while mine[1] and mine[1].at < before do table.remove(mine, 1) end
     while interrupts[1] and interrupts[1].at < before do table.remove(interrupts, 1) end
     wipe(sent)

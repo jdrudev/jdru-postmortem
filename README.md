@@ -24,7 +24,7 @@ Appears after a fight with an enemy player: who it was, how long it lasted and h
 ### The fight
 
 - **Damage:** you at the top, then every enemy with the damage each way. Press **+** for spells.
-- **The log:** casts, buffs, heals, debuffs, crowd control and hits on you, in order. If you died, your last hits by spell, with the overkill. Orange marks what happened while you were controlled, roots included.
+- **The log:** casts, buffs, heals, debuffs, crowd control and hits on you, in order, plus attacks that didn't land (dodged, parried, immune...) with how many in a row. If you died, your last hits by spell, with the overkill. Orange marks what happened while you were controlled, roots included.
 - **Your attacks:** tick the box to see them alongside, in one timeline.
 - **One enemy at a time:** with several enemies, click one to see only their log, the hits nobody is known for, and your attacks while you had them targeted.
 - **Pets:** their last hits are credited to their owner, when only one enemy fits.
@@ -97,6 +97,7 @@ Go to **Options > AddOns > Jdru Postmortem** or type `/pm options`.
 - **Old fights say "Hidden spell".** The game hides enemy spells, so they can be shown but not saved. After a `/reload` only the time and the caster are left.
 - **An instant spell is missing.** The game only tells addons about enemy casts with a cast time. Some instant ones show as a debuff, a buff or a hit.
 - **A cast is missing.** Casts only show for your target, your focus and enemies with a nameplate.
+- **A bubble or other defensive is missing.** In combat the game hides enemy buffs from addons. The fight says when that happened. Immune hits on a paladin or mage are marked as a likely bubble or Ice Block.
 - **Something else?** Type `/pm diag` and include the text in your report.
 
 The last 20 fights are saved on your computer, with the enemies' names. Your stats and your record against each enemy player are kept until you clear them.

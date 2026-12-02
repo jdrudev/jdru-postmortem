@@ -72,6 +72,9 @@ end
 
 local TAG = { stopped = "|cffff9900stopped|r", channel = "|cff999999channel|r", buff = "|cff80ff80buff|r", debuff = "|cffff8080debuff|r" }
 
+-- What an enemy being immune most likely means, by class
+local IMMUNE_HINT = { PALADIN = "bubble?", MAGE = "Ice Block?" }
+
 -- An enemy's first name in class colour, or the full one if another shares it
 local function LogName(e)
     local short = not e.pet and ns.ShortName(e.name)
@@ -162,6 +165,13 @@ local function DrawEvents(y, events, sided, many)
             if c.count and c.last > c.t then r.value:SetText(string.format("|cff999999to %.1fs|r", c.last)) end
             if c.kind == "heal" then r.value:SetTextColor(0.3, 1, 0.3) else r.value:SetTextColor(1, 0.4, 0.4) end
             if c.live then drew = pcall(r.value.SetText, r.value, c.amount) and drew end
+        elseif c.kind == "avoid" then -- an attack that didn't land: the game doesn't say whose
+            local a = ns.AVOIDED[c.action] or { tostring(c.action), tostring(c.action), "Ability_MeleeDamage" }
+            r.icon:SetTexture("Interface\\Icons\\" .. a[3])
+            local hint = not c.you and c.action == "IMMUNE" and c.who and IMMUNE_HINT[c.who.class]
+            r.name:SetText((c.you and a[2] or a[1]) .. (c.count and " x" .. c.count or "")
+                .. (hint and " |cff80d0ff(" .. hint .. ")|r" or ""))
+            if c.count and c.last > c.t then r.value:SetText(string.format("|cff999999to %.1fs|r", c.last)) end
         else
             id = c.id or ns.Plain(c.spell)
             drew = DrawSpell(r, c) and drew
@@ -284,13 +294,21 @@ local function AimedAt(recap, c, e)
 end
 
 -- Neighbouring saved hits of one school from nobody known become one row. Live ones
--- keep their own row, for the amount.
+-- keep their own row, for the amount. So do neighbouring attacks that didn't land the
+-- same way on the same player, live or not.
+local function Same(c, p)
+    if c.kind ~= p.kind or c.held ~= p.held then return false end
+    if c.kind == "struck" then
+        return not (c.live or p.live or c.who or p.who) and c.school == p.school and c.crit == p.crit
+    end
+    return c.kind == "avoid" and c.action == p.action and c.who == p.who and c.you == p.you
+end
+
 local function GroupHits(events)
     local out = {}
     for _, c in ipairs(events) do
         local p = out[#out]
-        if p and c.kind == "struck" and p.kind == "struck" and not (c.live or p.live or c.who or p.who)
-            and c.school == p.school and c.crit == p.crit and c.held == p.held then
+        if p and Same(c, p) then
             p.count, p.last = (p.count or 1) + 1, c.t
         else
             out[#out + 1] = c
@@ -331,7 +349,7 @@ local function Timeline(recap, withMine)
         end
         local id = c.id or ns.Plain(c.spell)
         if who and c.kind == "buff" and id then timed[id .. ":" .. who.name] = true end
-        local unknown = (c.kind == "debuff" or c.kind == "struck") and not c.guid
+        local unknown = (c.kind == "debuff" or c.kind == "struck" or c.you) and not c.guid
         if unknown and alone then who = ns.MainEnemy(recap) end
         local again = false
         if c.kind == "struck" then
@@ -532,6 +550,15 @@ local function DrawMeter(y, recap, many)
     end
     if recap.hidden then
         _, y = win.pool.Text(y, "GameFontDisableSmall", recap.hidden .. " spell(s) were hidden by the game.")
+    end
+    local hid = {}
+    for _, e in ipairs(recap.enemies) do
+        if e.buffsHidden and (not focus or focus == e) then hid[#hid + 1] = LogName(e) end
+    end
+    if #hid > 0 then
+        local names = #hid == 1 and hid[1] or table.concat(hid, ", ", 1, #hid - 1) .. " and " .. hid[#hid]
+        _, y = win.pool.Text(y, "GameFontDisableSmall", "The game hid the buffs of " .. names
+            .. " in combat, so a defensive such as a bubble may be missing from the log.")
     end
     return y + 6
 end

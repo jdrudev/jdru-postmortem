@@ -51,7 +51,8 @@ local function Expand(recap)
     }
     for _, e in ipairs(recap.enemies) do
         local x = { name = e.name, class = e.class, level = e.level, race = e.race, pet = e.pet, died = e.dead,
-            damageToYou = e.total, damageToThem = e.dealt, yourDamage = e.mine, hits = {}, alsoUsed = {}, gear = e.gear }
+            damageToYou = e.total, damageToThem = e.dealt, yourDamage = e.mine, hits = {}, alsoUsed = {}, gear = e.gear,
+            buffsHiddenInCombat = e.buffsHidden }
         for _, sp in ipairs(e.spells) do
             x.hits[#x.hits + 1] = { spellID = sp.id, spell = Spell(sp.id), role = Role(sp.id), amount = sp.amount, othersToo = sp.shared }
         end
@@ -67,7 +68,13 @@ local function Expand(recap)
         out.yourCasts[#out.yourCasts + 1] = { at = c.t, spellID = c.spell, spell = Spell(c.spell) }
     end
     for _, c in ipairs(recap.casts or {}) do
-        out.enemyCasts[#out.enemyCasts + 1] = { at = c.t, by = c.name, kind = c.kind or "cast", spellID = c.spell, spell = Spell(c.spell) or "hidden" }
+        if c.kind == "avoid" then -- an attack that didn't land, on them or on you
+            local a = ns.AVOIDED[c.action]
+            out.enemyCasts[#out.enemyCasts + 1] = { at = c.t, on = c.you and "you" or c.name, kind = "avoid",
+                result = a and (c.you and a[2] or a[1]) or c.action }
+        else
+            out.enemyCasts[#out.enemyCasts + 1] = { at = c.t, by = c.name, kind = c.kind or "cast", spellID = c.spell, spell = Spell(c.spell) or "hidden" }
+        end
     end
     for _, s in ipairs(recap.interrupted or {}) do
         local e = recap.enemies[s.enemy]
