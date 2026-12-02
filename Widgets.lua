@@ -119,13 +119,13 @@ function ns.AddScroll(f, h)
     function f.Fit(draw)
         gutter = true
         SetWidths()
-        local h = draw()
-        if h <= view then
+        local drawn = draw()
+        if drawn <= view then
             gutter = false
             SetWidths()
-            h = draw()
+            drawn = draw()
         end
-        SetContentHeight(h)
+        SetContentHeight(drawn)
     end
     function f.ScrollToTop() ScrollTo(0) end
 end
