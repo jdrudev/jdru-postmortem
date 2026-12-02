@@ -82,11 +82,15 @@ local function LogName(e)
     return "|c" .. ns.ClassHex(e.class) .. short .. "|r"
 end
 
--- What the game calls each type of crowd control
+-- Each type of crowd control the game names: what to call it, and an icon for it
 local CC_TYPES = {
-    STUN = "Stunned", STUN_MECHANIC = "Stunned", ROOT = "Rooted", FEAR = "Feared", FEAR_MECHANIC = "Feared", SILENCE = "Silenced",
-    CONFUSE = "Disoriented", CHARM = "Charmed", POSSESS = "Charmed", DISARM = "Disarmed", PACIFY = "Pacified", PACIFYSILENCE = "Pacified",
-    SCHOOL_INTERRUPT = "Locked out",
+    STUN = { "Stunned", "Ability_Rogue_KidneyShot" }, STUN_MECHANIC = { "Stunned", "Ability_Rogue_KidneyShot" },
+    ROOT = { "Rooted", "Spell_Frost_FrostNova" }, FEAR = { "Feared", "Spell_Shadow_Possession" },
+    FEAR_MECHANIC = { "Feared", "Spell_Shadow_Possession" }, SILENCE = { "Silenced", "Spell_Shadow_ImpPhaseShift" },
+    CONFUSE = { "Disoriented", "Spell_Nature_Polymorph" }, CHARM = { "Charmed", "Spell_Shadow_ShadowWordDominate" },
+    POSSESS = { "Charmed", "Spell_Shadow_ShadowWordDominate" }, DISARM = { "Disarmed", "Ability_Warrior_Disarm" },
+    PACIFY = { "Pacified", "Spell_Holy_Silence" }, PACIFYSILENCE = { "Pacified", "Spell_Holy_Silence" },
+    SCHOOL_INTERRUPT = { "Locked out", "Ability_Kick" },
 }
 
 -- Crowd control landing on you. Its icon and text may be secret.
@@ -95,12 +99,13 @@ local function DrawControl(r, c)
     ns.TintRow(r, 1, 0.6, 0, 0.5)
     pcall(r.glow.SetGradient, r.glow, "HORIZONTAL", orange, orange) -- across the whole row
     r.value:SetText(c.dur and string.format("|cffff9900%.1fs|r", c.dur) or "")
-    local label = c.spell and ns.SpellName(c.spell) or CC_TYPES[c.type]
+    local kind = CC_TYPES[c.type]
+    local label = c.spell and ns.SpellName(c.spell) or kind and kind[1] or c.type and "Crowd control"
     local drawn = c.live and c.drawable and DrawSpell(r, { aura = true, icon = c.icon, text = c.text })
     if c.spell then
         r.icon:SetTexture(ns.SpellIcon(c.spell))
     elseif not drawn then
-        r.icon:SetTexture("Interface\\Icons\\Spell_Nature_Polymorph")
+        r.icon:SetTexture(kind and "Interface\\Icons\\" .. kind[2] or ns.UNKNOWN_ICON) -- not a sheep: it may not be one
     end
     if label or not drawn then r.name:SetText("|cffff9900" .. (label or "Effect") .. "|r") end
 end

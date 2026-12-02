@@ -214,7 +214,7 @@ end
 
 ns.COMMANDS = {
     { "/postmortem", "Opens or closes your fights (/pm for short)" },
-    { "/pm test", "Shows made-up fights (/pm test all for one with four enemies)" },
+    { "/pm test", "Shows a made-up fight" },
     { "/pm toast on, /pm toast off", "Turns the popup on or off" },
     { "/pm move", "Shows the popup so you can drag it" },
     { "/pm export", "Copies the open fight, or the last one, as JSON" },
@@ -230,7 +230,7 @@ SlashCmdList.JDRUPOSTMORTEM = function(msg)
     if cmd == "" then
         ns.Toggle()
     elseif cmd == "test" then
-        ns.Test(rest == "all")
+        ns.Test()
     elseif cmd == "toast" then
         ns.db.toast = rest ~= "off"
         ns.Print(ns.db.toast and "popup on." or "popup off. /pm still opens your fights.")

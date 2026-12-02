@@ -24,7 +24,7 @@ Appears after a fight with an enemy player: who it was, how long it lasted and h
 ### The fight
 
 - **Damage:** you at the top, then every enemy with the damage each way. Press **+** for spells.
-- **The log:** casts, buffs, heals, debuffs, crowd control and hits on you, in order. If you died, your last hits by spell, with the overkill. Orange marks what happened while you were controlled.
+- **The log:** casts, buffs, heals, debuffs, crowd control and hits on you, in order. If you died, your last hits by spell, with the overkill. Orange marks what happened while you were controlled, roots included.
 - **Your attacks:** tick the box to see them alongside, in one timeline.
 - **One enemy at a time:** with several enemies, click one to see only their log, the hits nobody is known for, and your attacks while you had them targeted.
 - **Pets:** their last hits are credited to their owner, when only one enemy fits.
@@ -83,7 +83,7 @@ Go to **Options > AddOns > Jdru Postmortem** or type `/pm options`.
 | Command | What it does |
 |---|---|
 | `/postmortem` | Opens or closes your fights (`/pm` for short) |
-| `/pm test` | Shows made-up fights (`/pm test all` for one with four enemies) |
+| `/pm test` | Shows a made-up fight |
 | `/pm toast on`, `/pm toast off` | Turns the popup on or off |
 | `/pm move` | Shows the popup so you can drag it |
 | `/pm export` | Copies the open fight, or the last one, as JSON |
