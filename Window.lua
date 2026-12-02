@@ -753,7 +753,7 @@ end
 local function BuildList()
     local f = ns.CreatePanel("JdruPostmortemList", LIST_W, LIST_H)
     f:SetPoint("CENTER", -210, 30)
-    f.portrait:SetTexture(ns.ADDON_ICON)
+    f.portrait:SetTexture(ns.AddonIcon())
     f.portrait:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     f.head:SetWidth(LIST_W - 220)
     f.sub:SetWidth(LIST_W - 220)
@@ -835,7 +835,11 @@ end
 
 -- Titles for how it's going: the first whose test passes. rank: its place on the
 -- ladder, worst first; the side titles have none.
+local CHICKEN = "Certified Chicken"
 local TITLES = {
+    -- before all the others: being caught at it outweighs anything else you've done
+    { name = CHICKEN, rule = "3+ kills of players 10+ levels below you, a quarter of your kills",
+        test = function(s, kills) return (s.lowKills or 0) >= 3 and s.lowKills * 4 >= kills end },
     { name = "Professional Victim", rank = 1, rule = "3+ deaths, and 3 or more per kill",
         test = function(_, kills, deaths) return deaths >= 3 and deaths >= 3 * kills end },
     { name = "Public Menace", rank = 6, rule = "3+ kills, and 3 or more per death",
@@ -854,6 +858,23 @@ local function StatsTitle(s)
     for _, t in ipairs(TITLES) do
         if t.test(s, s.kills or 0, s.deaths or 0) then return t.name end
     end
+end
+
+-- Do you hold "Certified Chicken"?
+function ns.IsChicken()
+    if not ns.db then return false end
+    local s = ns.Stats()
+    return (s.fights or 0) > 0 and StatsTitle(s) == CHICKEN
+end
+
+-- The addon's icon: a chicken while you hold the title
+function ns.AddonIcon() return ns.IsChicken() and ns.CHICKEN_ICON or ns.ADDON_ICON end
+
+-- Puts the right icon on the fight list and the minimap button
+function ns.UpdateChicken()
+    local icon = ns.AddonIcon()
+    if list then list.portrait:SetTexture(icon) end
+    if ns.SetMinimapIcon then ns.SetMinimapIcon(icon) end
 end
 
 -- The tooltip on the title: best at the top, the side titles below
@@ -884,6 +905,16 @@ end
 
 local function Plural(n, one, many) return n .. " " .. (n == 1 and one or many) end
 
+-- While made-up fights are showing, says so above them. Returns the y below it.
+local function SampleNote(y)
+    if not ns.samples then return y end
+    local note
+    note, y = list.pool.Text(y, "GameFontNormalSmall", "Test fights. Your real ones are still saved, and come back after a /reload or your next fight.")
+    local c = ns.THEME.copper
+    ns.TintRow(note, c[1], c[2], c[3], 0.25)
+    return y + 6
+end
+
 local function RefreshStats()
     local s = ns.Stats()
     list.title = (s.fights or 0) > 0 and StatsTitle(s) or nil
@@ -898,6 +929,7 @@ local function RefreshStats()
             _, y = list.pool.Text(y, "GameFontHighlight", "No stats yet. Go and fight someone.")
             return y + 6
         end
+        y = SampleNote(y)
         -- icon: a spell ID, a name, or a class. joke: shown if it's earned.
         local function add(icon, label, value, joke)
             r, y = list.pool.Row(y)
@@ -929,6 +961,10 @@ local function RefreshStats()
         local function Spell(x) return (x.id and ns.SpellName(x.id) or x.name or "?") .. ", " .. ns.Num(x.amount) end
         local kills, deaths = s.kills or 0, s.deaths or 0
         add("Ability_DualWield", "Record", "|cff50ff50" .. Plural(kills, "kill", "kills") .. "|r, |cffff5050" .. Plural(deaths, "death", "deaths") .. "|r")
+        if (s.lowKills or 0) > 0 then
+            add("Spell_Magic_PolymorphChicken", "Lowbie kills", s.lowKills .. " of " .. Plural(kills, "kill", "kills"),
+                list.title == CHICKEN and "Bawk bawk. Try someone your own level." or nil)
+        end
         local e, _, record = ns.Nemesis()
         if e then
             add("Spell_Shadow_DeathScream", "Nemesis", ns.EnemyName(e) .. ns.RivalIconText(e) .. "  " .. record.won .. " won, " .. record.lost .. " lost",
@@ -956,6 +992,7 @@ local function RefreshStats()
 end
 
 local function RefreshList()
+    ns.UpdateChicken() -- a new fight or a clear can change your title
     if not (list and list:IsShown()) then return end
     local y, r, _
     if list.stats then return RefreshStats() end
@@ -1007,6 +1044,7 @@ local function RefreshList()
             end
             y = y + 6
         end
+        y = SampleNote(y)
         for _, recap in ipairs(ns.Fights()) do add(recap) end
         if #ns.Fights() == 0 then
             _, y = list.pool.Text(y, "GameFontHighlight", "No fights yet. One is saved after you fight an enemy player.")

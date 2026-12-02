@@ -50,6 +50,8 @@ An enemy player you've fought twice or more gets an icon after their name. It ge
 
 Your record, your nemesis, the scariest class, what hit you hardest, how long you spent controlled and more, over all your fights. You also get a title. You may not like it: hover over it for the others.
 
+Keep killing players 10 or more levels below you and you become a **Certified Chicken**: it beats every other title, and Postmortem's icon turns into a chicken until you earn your way out. Each of those kills clucks, which you can turn off in the options. Levels count as they were in that fight.
+
 <p align="center"><img src="assets/stats.png" alt="The stats page" width="444"></p>
 
 ## Install
@@ -84,6 +86,7 @@ Go to **Options > AddOns > Jdru Postmortem** or type `/pm options`.
 |---|---|
 | `/postmortem` | Opens or closes your fights (`/pm` for short) |
 | `/pm test` | Shows a made-up fight |
+| `/pm test chicken` | Made-up fights that earn the Certified Chicken title. Your saved fights aren't touched |
 | `/pm toast on`, `/pm toast off` | Turns the popup on or off |
 | `/pm move` | Shows the popup so you can drag it |
 | `/pm export` | Copies the open fight, or the last one, as JSON |

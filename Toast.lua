@@ -69,7 +69,14 @@ local function Build()
     f.icon = f:CreateTexture(nil, "ARTWORK")
     f.icon:SetSize(32, 32)
     f.icon:SetPoint("LEFT", 12, 0)
-    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    -- a chicken on the corner while you hold "Certified Chicken"
+    f.chicken = f:CreateTexture(nil, "OVERLAY")
+    f.chicken:SetSize(18, 18)
+    f.chicken:SetPoint("BOTTOMRIGHT", f.icon, "BOTTOMRIGHT", 6, -6)
+    f.chicken:SetTexture(ns.CHICKEN_ICON)
+    f.chicken:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    f.chicken:Hide()
+    f.title =f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.title:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", 10, -1)
     f.title:SetWidth(234)
     f.title:SetJustifyH("LEFT")
@@ -125,6 +132,7 @@ end
 local function Fill(recap)
     local e = ns.MainEnemy(recap)
     ns.SetClassIcon(toast.icon, e.class)
+    toast.chicken:SetShown(ns.IsChicken())
     toast.title:SetText(ns.Headline(recap))
     local bits = { ns.EnemyKind(e), (recap.duration or 0) .. "s" }
     if (recap.ccSeconds or 0) > 0 then bits[#bits + 1] = recap.ccSeconds .. "s CC'd" end
@@ -154,6 +162,7 @@ function ns.ShowMeterToast(state)
     toast.recap, toast.shownAt = nil, nil
     toast.icon:SetTexCoord(0, 1, 0, 1)
     toast.icon:SetTexture("Interface\\Icons\\INV_Misc_PocketWatch_01")
+    toast.chicken:Hide()
     if state == "off" then
         toast.title:SetText("|cffff5050Fight not recorded|r")
         toast.text:SetText("The damage meter is off. Click to turn it on.")
@@ -196,6 +205,7 @@ function ns.PlaceToast()
     ns.db.toastPinned = false
     toast.recap, toast.action, toast.shownAt = nil, nil, nil
     ns.SetClassIcon(toast.icon, nil)
+    toast.chicken:Hide()
     toast.title:SetText("Drag me")
     toast.text:SetText("Right-click when you're done.")
     if not toast.dragging then Place() end
@@ -212,14 +222,15 @@ end
 -- name a player can have, to check the log's rows still fit.
 local function Sample()
     local recap = {
-        when = time(), zone = "Test", duration = 24, outcome = "died", killer = "Stabitha Postmort", sample = true,
+        when = time(), zone = "Test", duration = 24, outcome = "died", killer = "Stabitha Postmort", sample = true, myLevel = 60,
         diedAt = 24,
         enemies = {
             { name = "Stabitha Postmort", guid = "a", record = { fights = 10, won = 3, lost = 6 }, class = "ROGUE", level = 60, race = "Undead",
                 total = 2950, dealt = 1800, mine = 1800, spells = {
                 { id = 1752, amount = 1250 }, { id = 8676, amount = 900 }, { id = 6603, amount = 800 } } },
-            { name = "Smitey Postmort", guid = "b", record = { fights = 5, won = 1, lost = 2 }, class = "PRIEST", level = 58, race = "Troll",
-                total = 640, dealt = 0, mine = 0, spells = { { id = 585, amount = 640 } } },
+            { name = "Smitey Postmort", guid = "b", record = { fights = 5, won = 1, lost = 2 }, class = "PRIEST", level = 45, race = "Troll",
+                dead = true, killedByYou = true, diedAt = 18, -- a lowbie kill, for the stats
+                total = 640, dealt = 700, mine = 700, spells = { { id = 585, amount = 640 } } },
             { name = "Brrtram Postmort", guid = "c", record = { fights = 3, won = 2, lost = 1 }, class = "MAGE", level = 59, race = "Undead",
                 total = 400, dealt = 0, mine = 0, spells = { { id = 116, amount = 400 } }, buffsHidden = true },
             { name = "Bonkers Postmort", guid = "d", record = { fights = 2, won = 0, lost = 1 }, class = "WARRIOR", level = 60, race = "Tauren",
@@ -260,9 +271,30 @@ local function Sample()
     return recap
 end
 
-function ns.Test()
-    -- it replaces the saved fights in the list until you reload or a real one is saved
+-- A short made-up fight: you, level 60, kill one enemy of a level
+local function Kill(i, name, class, level)
+    return {
+        when = time() - i * 600, zone = "Test", duration = 12, outcome = "killed", victim = name .. " Postmort",
+        sample = true, myLevel = 60, interrupts = 0, ccCount = 0, ccSeconds = 0,
+        enemies = { { name = name .. " Postmort", guid = "kill" .. i, class = class, level = level, race = "Human",
+            total = 80, dealt = 900, mine = 900, spells = { { id = 6603, amount = 80 } },
+            dead = true, killedByYou = true, diedAt = 11 } },
+        mySpells = { { id = 6603, amount = 900 } },
+    }
+end
+
+-- chicken: add fights that earn "Certified Chicken" by its real rules: 4 of your 6
+-- kills are 10+ levels below you. Nothing is saved or removed: they replace the saved
+-- fights in the list until you reload or a real one is saved.
+function ns.Test(chicken)
     ns.samples = { Sample() }
+    if chicken then
+        for i, k in ipairs({ { "Tiddles", "MAGE", 42 }, { "Wobbles", "PRIEST", 48 }, { "Smol", "WARLOCK", 40 },
+            { "Fairfight", "WARRIOR", 60 }, { "Evenmatch", "HUNTER", 58 } }) do
+            ns.samples[#ns.samples + 1] = Kill(i, k[1], k[2], k[3])
+        end
+        if ns.db.cluck then pcall(PlaySoundFile, ns.CLUCK_SOUND, "Master") end
+    end
     ns.ShowToast(ns.samples[1])
     ns.RefreshWindow()
 end

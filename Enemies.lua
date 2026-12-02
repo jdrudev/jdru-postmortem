@@ -36,7 +36,8 @@ function ns.TakeSnapshot(snap, phase)
             local info = snap.info[guid] or {}
             snap.info[guid] = info
             local level, race = Call(UnitLevel, u), Call(UnitRace, u)
-            if type(level) == "number" and level > 0 then info.level = level end
+            -- the level they were when first seen in this fight: it's what a kill is judged by
+            if not info.level and type(level) == "number" and level > 0 then info.level = level end
             if type(race) == "string" and race ~= "" then info.race = race end
             local short = ns.ShortName(Call(UnitName, u))
             if short then
@@ -67,6 +68,25 @@ function ns.TakeSnapshot(snap, phase)
     end)
 end
 
+-- An enemy player's level as a snapshot has it, else read now from any unit that is
+-- them (and kept in the snapshot). nil if it can't be read, or shows as "??".
+function ns.LevelOf(snap, guid)
+    local info = snap and snap.info[guid]
+    if info and info.level then return info.level end
+    for _, u in ipairs(UNITS) do
+        if Call(UnitGUID, u) == guid then
+            local level = Call(UnitLevel, u)
+            if type(level) == "number" and level > 0 then
+                if snap then
+                    snap.info[guid] = info or {}
+                    snap.info[guid].level = level
+                end
+                return level
+            end
+        end
+    end
+end
+
 -- Copies a snapshot onto the recap's enemies. Safe to call again.
 function ns.AttachSnapshot(recap, snap)
     local only = #recap.enemies == 1
@@ -74,7 +94,7 @@ function ns.AttachSnapshot(recap, snap)
         if not e.pet then
             e.guid = e.guid or snap.byName[ns.ShortName(e.name) or ""] or nil
             local info = e.guid and snap.info[e.guid]
-            if info then e.level, e.race = info.level or e.level, info.race or e.race end
+            if info then e.level, e.race = e.level or info.level, info.race or e.race end -- the first level seen
             e.auras = e.guid and snap.auras[e.guid] or e.auras
             local debuffs = {}
             for _, d in ipairs(snap.debuffs) do

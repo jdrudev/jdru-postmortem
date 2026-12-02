@@ -43,7 +43,7 @@ local function Role(id) return id and ns.ROLE_NAME[(ns.SpellRole(id))] or nil en
 -- A recap with spell names and roles filled in
 local function Expand(recap)
     local out = {
-        when = date("%Y-%m-%d %H:%M:%S", recap.when), zone = recap.zone, duration = recap.duration,
+        when = date("%Y-%m-%d %H:%M:%S", recap.when), zone = recap.zone, duration = recap.duration, yourLevel = recap.myLevel,
         outcome = recap.outcome, killer = recap.killer, victim = recap.victim,
         ccEffects = recap.ccCount, ccSeconds = recap.ccSeconds, yourInterrupts = recap.interrupts,
         hiddenHits = recap.hidden, unattributedDamage = recap.unattributed,

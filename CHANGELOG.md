@@ -7,6 +7,7 @@
 - **Likely bubbles:** an enemy paladin being immune is marked as a likely bubble, and a mage as a likely Ice Block. A rogue's Nature hit on you is marked as a likely poison, and a paladin's Holy hit as a likely seal.
 - **Clearer log:** each row is on the side of whoever acted, and says who did what to whom ("Hit you", "You dodged", "Lassim parried"). Hover over a hit or a dodge for more.
 - **Hidden buffs:** in combat the game often hides enemy buffs from addons, so a bubble or other defensive can be missing from the log. The fight now says whose buffs were hidden.
+- **Certified Chicken:** kill enough players 10 or more levels below you and you get this title, above all others. Postmortem's icon turns into a chicken while you hold it, and each of those kills clucks (you can turn that off in the options). Only fights from this version on count, as it now saves your level with each fight. `/pm test chicken` shows it without anyone getting hurt.
 - **Version in the title:** every Postmortem window shows its version, and so does `/pm diag`.
 
 ## 0.1.1 (beta)

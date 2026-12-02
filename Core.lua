@@ -14,6 +14,12 @@ ns.TITLE = "Jdru Postmortem"
 ns.TAGLINE = "After a PvP fight, see what the enemy used on you."
 ns.DESCRIPTION = "When a fight with an enemy player ends, a small popup offers a breakdown: what they cast and what it did to you."
 ns.ADDON_ICON = "Interface\\Icons\\Ability_Butcher_Exsanguination" -- keep in step with the .toc IconTexture
+
+-- Killing players far below your level earns "Certified Chicken": the icon turns into a
+-- chicken while you hold it, and each such kill clucks
+ns.LOWBIE_GAP = 10  -- levels below you, at the time of the fight
+ns.CHICKEN_ICON = "Interface\\Icons\\Spell_Magic_PolymorphChicken"
+ns.CLUCK_SOUND = 546069 -- sound/creature/chicken/chickenwounda.ogg
 ns.CHAT_PREFIX = "|cffffd100" .. ns.TITLE .. ":|r "
 
 -- The release tag from the .toc, e.g. "v0.2.0"; a local copy still has the packager's
@@ -45,6 +51,7 @@ ns.THEME = {
 local DEFAULTS = {
     toast = true,
     sound = true,
+    cluck = true, -- a chicken's cluck when you kill a player far below your level
     keep = 20, -- fights kept
     showMine = false, -- the fight window shows your attacks too
     minimap = true,
@@ -225,6 +232,7 @@ end
 ns.COMMANDS = {
     { "/postmortem", "Opens or closes your fights (/pm for short)" },
     { "/pm test", "Shows a made-up fight" },
+    { "/pm test chicken", "Made-up fights that earn the Certified Chicken title. Your saved fights aren't touched" },
     { "/pm toast on, /pm toast off", "Turns the popup on or off" },
     { "/pm move", "Shows the popup so you can drag it" },
     { "/pm export", "Copies the open fight, or the last one, as JSON" },
@@ -241,7 +249,7 @@ SlashCmdList.JDRUPOSTMORTEM = function(msg)
     if cmd == "" then
         ns.Toggle()
     elseif cmd == "test" then
-        ns.Test()
+        ns.Test(rest == "chicken")
     elseif cmd == "toast" then
         ns.db.toast = rest ~= "off"
         ns.Print(ns.db.toast and "popup on." or "popup off. /pm still opens your fights.")

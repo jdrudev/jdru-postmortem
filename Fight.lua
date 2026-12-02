@@ -10,7 +10,7 @@ The meter can't be read in combat, so ended fights wait in a queue and are read
 when you're out of it. Every attempt that ends is noted for /pm diag.
 
 A saved recap:
-  when, zone, duration, diedAt (seconds in), outcome ("died", "killed" or
+  when, zone, duration, myLevel (yours as it began), diedAt (seconds in), outcome ("died", "killed" or
   "fought"), killer, victim
   enemies = { { name, guid, class, level, race, pet, total, dealt, mine, spells,
                 auras, debuffs, gear, dead, killedByYou, diedAt, buffsHidden } }
@@ -44,7 +44,20 @@ local function Latest(f) return f.id == count end
 
 local function NewFight()
     count = count + 1
-    return { id = count, from = GetTime(), snap = ns.NewSnapshot(), deathID = ns.DeathID(), sessions = {}, run = 0 }
+    local level = UnitLevel("player") -- as the fight starts: a kill is judged by it, not by your level later
+    return { id = count, from = GetTime(), snap = ns.NewSnapshot(), deathID = ns.DeathID(), sessions = {}, run = 0,
+        myLevel = type(level) == "number" and level > 0 and level or nil }
+end
+
+-- Did you kill this enemy while they were 10+ levels below you? Only by the levels saved
+-- with the fight; older fights didn't save yours, so they never count.
+function ns.IsLowbieKill(recap, e)
+    return e.killedByYou and not e.pet and recap.myLevel and e.level
+        and recap.myLevel - e.level >= ns.LOWBIE_GAP or false
+end
+
+local function Cluck()
+    if ns.db.cluck then pcall(PlaySoundFile, ns.CLUCK_SOUND, "Master") end
 end
 
 ---------------------------------------------------------------------------
@@ -76,6 +89,7 @@ local function AddStats(s, recap)
     for _, e in ipairs(recap.enemies) do
         if not e.pet then players = players + 1 end
         if e.killedByYou then add("kills", 1) end
+        if ns.IsLowbieKill(recap, e) then add("lowKills", 1) end
         add("taken", e.total or 0)
         add("dealt", ns.DamageTo(recap, e))
     end
@@ -371,7 +385,7 @@ local function Finish(f, data)
         AddBuffReads(live.buffReads, reads)
     else
         recap = { zone = Call(GetRealZoneText), enemies = data.enemies, mySpells = data.mySpells, mySpellsAll = data.mySpellsAll,
-            interrupts = data.interrupts, ccCount = 0, ccSeconds = 0 }
+            interrupts = data.interrupts, ccCount = 0, ccSeconds = 0, myLevel = f.myLevel }
         live = { from = f.from, to = f.to, casts = casts, myCasts = yours, stopped = stopped, snaps = { f.snap }, buffReads = reads }
         ns.live[recap] = live
         Save(recap)
@@ -538,6 +552,15 @@ local function OnDeath(guid, attacker)
     d.mine = d.mine or (attacker ~= nil and attacker == UnitGUID("player")) or nil
     deaths[guid] = d
     ns.Diag("player deaths readable", "yes")
+    -- your killing blow on someone 10+ levels below you, by both levels as the fight began
+    local f = fight or (ended and GetTime() - ended.to < 2 and ended)
+    if d.mine and not d.clucked and f and f.myLevel then
+        local level = ns.LevelOf(f.snap, guid)
+        if level and f.myLevel - level >= ns.LOWBIE_GAP then
+            d.clucked = true
+            Cluck()
+        end
+    end
 end
 
 -- The meter says which session it's writing to; 0 is the overall one

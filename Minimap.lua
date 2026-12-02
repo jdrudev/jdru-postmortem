@@ -57,7 +57,8 @@ local function Build()
     local icon = button:CreateTexture(nil, "ARTWORK")
     icon:SetSize(17, 17)
     icon:SetPoint("TOPLEFT", 7, -6)
-    icon:SetTexture(ns.ADDON_ICON)
+    icon:SetTexture(ns.AddonIcon()) -- a chicken while you hold "Certified Chicken"
+    button.icon = icon
     icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     local border = button:CreateTexture(nil, "OVERLAY")
     border:SetSize(53, 53)
@@ -80,6 +81,7 @@ local function Build()
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText(ns.TITLE)
+        if ns.IsChicken() then GameTooltip:AddLine("Certified Chicken: you keep killing players far below your level.", 1, 0.3, 0.3, true) end
         GameTooltip:AddLine("Click for your fights. Right-click for the menu.", 1, 1, 1)
         if not ns.db.minimapPinned then GameTooltip:AddLine("Drag to move.", 1, 1, 1) end
         GameTooltip:Show()
@@ -103,3 +105,8 @@ ev:SetScript("OnEvent", function(self)
     self:UnregisterAllEvents()
     ns.UpdateMinimap()
 end)
+
+-- The button's icon, for the chicken
+function ns.SetMinimapIcon(icon)
+    if button then button.icon:SetTexture(icon) end
+end

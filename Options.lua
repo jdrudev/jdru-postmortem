@@ -50,8 +50,9 @@ local function Build()
     end
     local toast = Check(meter, -10, "toast", "Show the popup after a fight with an enemy player")
     local sound = Check(toast, 0, "sound", "Play a sound with it")
+    local cluck = Check(sound, 0, "cluck", "Cluck when you kill a player 10 or more levels below you")
 
-    local minimap = Check(sound, 0, "minimap", "Show the minimap button", ns.UpdateMinimap)
+    local minimap = Check(cluck, 0, "minimap", "Show the minimap button", ns.UpdateMinimap)
 
     local open = ns.CreateButton(f, "Your fights", 110, function() ns.Toggle() end)
     open:SetPoint("TOPLEFT", minimap, "BOTTOMLEFT", 0, -10)
