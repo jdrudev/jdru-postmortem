@@ -87,13 +87,16 @@ local function Build()
     f.text:SetJustifyH("LEFT")
     f.text:SetWordWrap(false)
     f:SetScript("OnDragStart", function(self)
-        if ns.db.toastPinned then return end
+        if ns.db.toastPinned and not self.placing then return end -- /pm move drags it even when pinned
         self.dragging = true
         GameTooltip:Hide()
         self:StartMoving()
     end)
     f:SetScript("OnDragStop", StopDrag)
-    f:SetScript("OnHide", StopDrag)
+    f:SetScript("OnHide", function(self)
+        self.placing = nil
+        StopDrag(self)
+    end)
     f:SetScript("OnClick", function(self, button)
         -- letting go after a drag isn't a click
         if self.dragging or (self.droppedAt and GetTime() - self.droppedAt < 0.2) then return end
@@ -199,10 +202,11 @@ end
 ---------------------------------------------------------------------------
 -- Moving it
 ---------------------------------------------------------------------------
--- Shows an empty popup to drag about. It stays until it's right-clicked.
+-- Shows an empty popup to drag about. It stays until it's right-clicked. A pinned
+-- popup can be dragged while it's shown like this, and stays pinned afterwards.
 function ns.PlaceToast()
     Get()
-    ns.db.toastPinned = false
+    toast.placing = true
     toast.recap, toast.action, toast.shownAt = nil, nil, nil
     ns.SetClassIcon(toast.icon, nil)
     toast.chicken:Hide()

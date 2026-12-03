@@ -55,7 +55,7 @@ local DEFAULTS = {
     keep = 20, -- fights kept
     showMine = false, -- the fight window shows your attacks too
     minimap = true,
-    minimapAngle = 195, -- degrees around the minimap
+    minimapAngle = 190, -- degrees around the minimap, clear of the other Jdru buttons
     minimapPinned = false,
     toastPinned = false,
 }
@@ -64,23 +64,33 @@ local DEFAULTS = {
 -- Safe helpers
 ---------------------------------------------------------------------------
 -- Register events safely. Registering an event Forever doesn't have is an error,
--- so unknown ones are skipped. The raw combat log events are protected and that
--- error can't be caught: never pass them.
+-- so unknown ones are skipped. Returns how many were registered. The raw combat log
+-- events are protected and that error can't be caught: never pass them.
+-- (Reference copies: the new-wow-addon skill's template/Core.lua.)
 function ns.RegisterEvents(frame, ...)
     local valid = C_EventUtils and C_EventUtils.IsEventValid
+    local n = 0
     for i = 1, select("#", ...) do
         local e = select(i, ...)
-        if not valid or valid(e) then pcall(frame.RegisterEvent, frame, e) end
+        if valid then
+            if valid(e) then frame:RegisterEvent(e); n = n + 1 end
+        elseif pcall(frame.RegisterEvent, frame, e) then
+            n = n + 1
+        end
     end
+    return n
 end
 
--- The same, for one unit's events
+-- The same for one unit's events: the game drops other units' events before they
+-- reach Lua, which is far cheaper than filtering them
 function ns.RegisterUnitEvents(frame, unit, ...)
     local valid = C_EventUtils and C_EventUtils.IsEventValid
+    local n = 0
     for i = 1, select("#", ...) do
         local e = select(i, ...)
-        if not valid or valid(e) then pcall(frame.RegisterUnitEvent, frame, e, unit) end
+        if (not valid or valid(e)) and pcall(frame.RegisterUnitEvent, frame, e, unit) then n = n + 1 end
     end
+    return n
 end
 
 function ns.IsSecret(v)
@@ -258,6 +268,7 @@ SlashCmdList.JDRUPOSTMORTEM = function(msg)
     elseif cmd == "export" then
         ns.ShowExport(ns.ShownFight() or ns.db.recaps[1])
     elseif cmd == "diag" then
+        if ns.WatchHiddenCasts then ns.WatchHiddenCasts() end -- from now until /reload
         ns.ShowDiag()
     elseif cmd == "clear" then
         wipe(ns.db.recaps)

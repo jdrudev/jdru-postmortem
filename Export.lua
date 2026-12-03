@@ -14,6 +14,15 @@ local function Quote(v)
     end) .. '"'
 end
 
+-- Is every key 1..n? A table with [1] and named keys too isn't a list, or the named
+-- keys would be lost from the export.
+local function IsList(v)
+    if v[1] == nil then return false end
+    local n = 0
+    for _ in pairs(v) do n = n + 1 end
+    return n == #v
+end
+
 -- Lists (including empty tables) become arrays, other tables objects with sorted keys
 local function Json(v, pad)
     if v == nil then return "null" end
@@ -25,7 +34,7 @@ local function Json(v, pad)
     end
     if type(v) ~= "table" then return Quote(v) end
     local inner, parts = pad .. "  ", {}
-    if v[1] ~= nil or next(v) == nil then
+    if next(v) == nil or IsList(v) then
         for _, x in ipairs(v) do parts[#parts + 1] = inner .. Json(x, inner) end
         if #parts == 0 then return "[]" end
         return "[\n" .. table.concat(parts, ",\n") .. "\n" .. pad .. "]"

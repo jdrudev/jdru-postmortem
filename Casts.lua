@@ -198,11 +198,60 @@ local function NoteBuffRead(guid, hidden)
     buffReads[#buffReads + 1] = { at = GetTime(), guid = guid, hidden = hidden }
 end
 
-local function OnAuras(unit, filter, kind)
+-- What a UNIT_AURA event says changed: the added instance IDs of the wanted kind,
+-- and the removed ones. Errors, or returns nil, when it can't say (no payload, a
+-- full update, anything secret): the whole list is read again then.
+local function Changes(info, kind)
+    info = Tbl(info)
+    if not info then return nil end
+    local full = info.isFullUpdate
+    if ns.IsSecret(full) or full then return nil end
+    local added, removed = {}, {}
+    if info.addedAuras ~= nil then
+        local list = Tbl(info.addedAuras)
+        if not list then return nil end
+        for _, aura in ipairs(list) do
+            aura = Tbl(aura)
+            if not aura then return nil end
+            local id = Plain(aura.auraInstanceID)
+            local wanted = Plain(kind == "buff" and aura.isHelpful or aura.isHarmful)
+            if not id or wanted == nil then return nil end
+            if wanted then added[#added + 1] = id end
+        end
+    end
+    if info.removedAuraInstanceIDs ~= nil then
+        local list = Tbl(info.removedAuraInstanceIDs)
+        if not list then return nil end
+        for _, id in ipairs(list) do
+            id = Plain(id)
+            if not id then return nil end
+            removed[#removed + 1] = id
+        end
+    end
+    return added, removed
+end
+
+local function OnAuras(unit, filter, kind, info)
     if not ns.db then return end
     local old, now = known[unit], {}
     local guid = kind == "buff" and EnemyPlayer(unit)
     if kind == "buff" and not guid then return end
+    -- The event says what changed: no need to read every aura again. With 40
+    -- nameplates in a battleground that's most of the cost.
+    if old then
+        local ok, added, removed = pcall(Changes, info, kind)
+        if ok and added then
+            if guid then NoteBuffRead(guid, false) end
+            for _, id in ipairs(removed) do old[id] = nil end
+            for _, id in ipairs(added) do
+                if not old[id] then
+                    old[id] = true
+                    OnNewAura(unit, id, kind)
+                end
+            end
+            return
+        end
+    end
     local ids = AuraIDs(unit, filter)
     if guid then NoteBuffRead(guid, not ids) end
     if not ids then return ns.DiagCount("aura lists (hidden)") end
@@ -219,7 +268,7 @@ end
 local function WatchAuras(unit, filter, kind)
     local f = CreateFrame("Frame")
     ns.RegisterUnitEvents(f, unit, "UNIT_AURA")
-    f:SetScript("OnEvent", function() OnAuras(unit, filter, kind) end)
+    f:SetScript("OnEvent", function(_, _, _, info) OnAuras(unit, filter, kind, info) end)
 end
 
 WatchAuras("player", "HARMFUL", "debuff")
@@ -296,7 +345,15 @@ WatchCombat("focus")
 for i = 1, 40 do WatchCombat("nameplate" .. i) end
 
 local ev = CreateFrame("Frame")
-ns.RegisterEvents(ev, "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "COMBAT_TEXT_UPDATE", "UNIT_SPELLCAST_SUCCEEDED")
+ns.RegisterEvents(ev, "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "COMBAT_TEXT_UPDATE")
+
+-- Every unit's casts, only to count the ones whose unit is hidden for /pm diag. That's
+-- a steady stream of events in a city or battleground, so it starts only once /pm diag
+-- has been opened, and runs until the next /reload.
+function ns.WatchHiddenCasts()
+    if ev.watchingCasts then return end
+    ev.watchingCasts = ns.RegisterEvents(ev, "UNIT_SPELLCAST_SUCCEEDED") > 0
+end
 ev:SetScript("OnEvent", function(_, event, a)
     if event == "PLAYER_ENTERING_WORLD" then
         Baseline("player", "HARMFUL")
@@ -317,8 +374,8 @@ ev:SetScript("OnEvent", function(_, event, a)
         ns.DiagCount("combat text (" .. tostring(kind or "hidden type") .. ")")
         local info = Raw(C_CombatText and C_CombatText.GetCurrentEventInfo)
         ns.Diag("combat text data", ns.IsSecret(info) and "hidden" or type(info))
-    elseif ns.IsSecret(a) then
-        ns.DiagCount("cast events with a hidden unit")
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" and ns.IsSecret(a) then
+        ns.DiagCount("cast events with a hidden unit (since /pm diag was opened)")
     end
 end)
 
