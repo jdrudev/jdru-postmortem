@@ -1,6 +1,7 @@
 ## Interface: 16001
 ## Title: Jdru Postmortem
 ## Notes: After a PvP fight, see what the enemy used on you.
+## Category: Jdru
 ## Author: jdrudev
 ## Version: @project-version@
 ## IconTexture: Interface\Icons\Ability_Butcher_Exsanguination
