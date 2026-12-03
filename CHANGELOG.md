@@ -4,7 +4,6 @@
 
 - **Lighter in battlegrounds:** enemy buffs are read from what the game says changed, instead of every buff on every nameplate each time one changes.
 - **Placing the popup** with `/pm move` keeps it pinned if it was.
-- **Minimap button:** a new install puts it a little further round, clear of the other Jdru buttons. Yours stays where it is.
 - Postmortem is listed under Jdru in the addon list.
 
 ## 0.2.0 (beta)

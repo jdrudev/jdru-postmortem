@@ -55,7 +55,7 @@ local DEFAULTS = {
     keep = 20, -- fights kept
     showMine = false, -- the fight window shows your attacks too
     minimap = true,
-    minimapAngle = 190, -- degrees around the minimap, clear of the other Jdru buttons
+    minimapAngle = 225, -- degrees around the minimap: bottom-left, the usual spot for addon buttons
     minimapPinned = false,
     toastPinned = false,
 }
