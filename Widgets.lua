@@ -35,6 +35,7 @@ function ns.CreatePanel(name, w, h, strata)
     f.sub:SetWordWrap(false)
     f:Hide()
     tinsert(UISpecialFrames, name) -- Escape closes it
+    ns.HideInCombat(f) -- out of the way in a fight, back afterwards
     -- a glow behind the header, in the colour f.Glow is given
     local glow = f:CreateTexture(nil, "BACKGROUND", nil, 2)
     glow:SetPoint("TOPLEFT", 8, -22)

@@ -144,7 +144,7 @@ end
 
 function ns.ShowToast(recap, quiet)
     Get()
-    toast.recap, toast.action = recap, nil
+    toast.recap, toast.action, toast.meterState = recap, nil, nil
     Fill(recap)
     if not toast.dragging then Place() end
     toast:Show()
@@ -162,7 +162,7 @@ end
 -- After a fight with an enemy player that couldn't be recorded. It stays until dealt with.
 function ns.ShowMeterToast(state)
     Get()
-    toast.recap, toast.shownAt = nil, nil
+    toast.recap, toast.shownAt, toast.meterState = nil, nil, state
     toast.icon:SetTexCoord(0, 1, 0, 1)
     toast.icon:SetTexture("Interface\\Icons\\INV_Misc_PocketWatch_01")
     toast.chicken:Hide()
@@ -183,15 +183,30 @@ end
 local held
 
 function ns.HoldToast()
-    if not (toast and toast:IsShown() and toast.recap) then return end
-    held = toast.recap
+    if not (toast and toast:IsShown()) then return end
+    if toast.recap then
+        held = { recap = toast.recap }
+    elseif toast.meterState then -- "Fight not recorded": it stays until dealt with
+        held = { meter = toast.meterState }
+    elseif toast.placing then -- /pm move: "Drag me"
+        held = { place = true }
+    else
+        return
+    end
     toast:Hide()
 end
 
 function ns.ReturnToast()
-    local recap = held
+    local h = held
     held = nil
-    if recap and not toast:IsShown() then ns.ShowToast(recap, true) end
+    if not h or toast:IsShown() then return end
+    if h.recap then
+        ns.ShowToast(h.recap, true)
+    elseif h.meter then
+        ns.ShowMeterToast(h.meter)
+    else
+        ns.PlaceToast()
+    end
 end
 
 -- Late details (a death, the killing blow) can change the wording
@@ -207,7 +222,7 @@ end
 function ns.PlaceToast()
     Get()
     toast.placing = true
-    toast.recap, toast.action, toast.shownAt = nil, nil, nil
+    toast.recap, toast.action, toast.shownAt, toast.meterState = nil, nil, nil, nil
     ns.SetClassIcon(toast.icon, nil)
     toast.chicken:Hide()
     toast.title:SetText("Drag me")

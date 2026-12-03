@@ -2,6 +2,7 @@
 
 ## 0.2.1 (beta)
 
+- **Out of the way in combat:** the fight window and the copy box close when combat starts and come back when it ends, as the popup already did. The "Fight not recorded" popup and `/pm move` come back too.
 - **Lighter in battlegrounds:** enemy buffs are read from what the game says changed, instead of every buff on every nameplate each time one changes.
 - **Placing the popup** with `/pm move` keeps it pinned if it was.
 - Postmortem is listed under Jdru in the addon list.
