@@ -43,7 +43,7 @@ function ns.CreatePanel(name, w, h, strata)
     glow:SetHeight(42)
     function f.Glow(r, g, b)
         glow:SetColorTexture(1, 1, 1, 1)
-        if not pcall(glow.SetGradient, glow, "HORIZONTAL", CreateColor(r, g, b, 0.35), CreateColor(r, g, b, 0)) then
+        if not ns.Try(glow.SetGradient, glow, "HORIZONTAL", CreateColor(r, g, b, 0.35), CreateColor(r, g, b, 0)) then
             glow:SetColorTexture(r, g, b, 0.15)
         end
     end
@@ -220,7 +220,7 @@ function ns.TintRow(r, cr, cg, cb, alpha)
     r.glow:SetColorTexture(1, 1, 1, 1)
     local a, b = CreateColor(cr, cg, cb, alpha), CreateColor(cr, cg, cb, 0)
     if side == "RIGHT" then a, b = b, a end
-    if not pcall(r.glow.SetGradient, r.glow, "HORIZONTAL", a, b) then r.glow:SetColorTexture(cr, cg, cb, alpha / 2) end
+    if not ns.Try(r.glow.SetGradient, r.glow, "HORIZONTAL", a, b) then r.glow:SetColorTexture(cr, cg, cb, alpha / 2) end
     r.glow:Show()
     r.edge:ClearAllPoints()
     r.edge:SetPoint("TOP" .. side, 0, -1)
@@ -392,7 +392,7 @@ function ns.CreateSection(parent)
         t:SetColorTexture(1, 1, 1, 1)
         local clear, full = CreateColor(c[1], c[2], c[3], 0), CreateColor(c[1], c[2], c[3], alpha)
         if flip then clear, full = full, clear end
-        if not pcall(t.SetGradient, t, "HORIZONTAL", clear, full) then t:SetColorTexture(c[1], c[2], c[3], alpha / 2) end
+        if not ns.Try(t.SetGradient, t, "HORIZONTAL", clear, full) then t:SetColorTexture(c[1], c[2], c[3], alpha / 2) end
         t:SetPoint("LEFT", b, from, 0, 0)
         t:SetPoint("RIGHT", b, to, 0, 0)
         return t

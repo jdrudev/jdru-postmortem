@@ -148,7 +148,7 @@ function ns.ShowToast(recap, quiet)
     Fill(recap)
     if not toast.dragging then Place() end
     toast:Show()
-    if not quiet and ns.db.sound and SOUNDKIT and SOUNDKIT.UI_TOAST_GENERIC then pcall(PlaySound, SOUNDKIT.UI_TOAST_GENERIC) end
+    if not quiet and ns.db.sound and SOUNDKIT and SOUNDKIT.UI_TOAST_GENERIC then ns.Try(PlaySound, SOUNDKIT.UI_TOAST_GENERIC) end
     local shownAt = GetTime()
     toast.shownAt = shownAt
     local function fade()
@@ -312,7 +312,7 @@ function ns.Test(chicken)
             { "Fairfight", "WARRIOR", 60 }, { "Evenmatch", "HUNTER", 58 } }) do
             ns.samples[#ns.samples + 1] = Kill(i, k[1], k[2], k[3])
         end
-        if ns.db.cluck then pcall(PlaySoundFile, ns.CLUCK_SOUND, "Master") end
+        if ns.db.cluck then ns.Try(PlaySoundFile, ns.CLUCK_SOUND, "Master") end
     end
     ns.ShowToast(ns.samples[1])
     ns.RefreshWindow()

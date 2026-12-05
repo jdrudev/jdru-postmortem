@@ -168,7 +168,7 @@ local function OnNewAura(unit, id, kind)
     if type(aura) ~= "table" then return end
     local entry, source, duration = { kind = kind, aura = true }, nil, nil
     -- the fields may be secret, and so may the table itself
-    local ok = pcall(function()
+    local ok = ns.Try(function()
         entry.icon, entry.text, entry.id = aura.icon, aura.name, Plain(aura.spellId)
         source, duration = Plain(aura.sourceUnit), Plain(aura.duration)
     end)
@@ -239,7 +239,7 @@ local function OnAuras(unit, filter, kind, info)
     -- The event says what changed: no need to read every aura again. With 40
     -- nameplates in a battleground that's most of the cost.
     if old then
-        local ok, added, removed = pcall(Changes, info, kind)
+        local ok, added, removed = ns.Try(Changes, info, kind)
         if ok and added then
             if guid then NoteBuffRead(guid, false) end
             for _, id in ipairs(removed) do old[id] = nil end

@@ -10,6 +10,76 @@ from the game through ns.Plain / ns.Tbl / ns.Call, which turn secrets into nil.
 
 local addonName, ns = ...
 
+---------------------------------------------------------------------------
+-- Errors (ETHOS 7), copied from jdru-template/template/Shared.lua until this addon
+-- moves to Shared.lua. Nothing is caught silently while "Report all errors" is
+-- ticked on the options page: every error ns.Try catches then goes to the error
+-- display (or BugSack) with its stack. Never use a bare pcall.
+---------------------------------------------------------------------------
+-- The saved table, found by name so this works before and without ns.db. A -dev copy
+-- saves under the same name as the release.
+local SAVED = (addonName:gsub("%-dev$", "")) .. "DB"
+
+function ns.ReportingErrors()
+    local saved = _G[SAVED]
+    return type(saved) == "table" and saved.reportErrors == true
+end
+
+function ns.SetReportingErrors(on)
+    if type(_G[SAVED]) ~= "table" then _G[SAVED] = {} end
+    _G[SAVED].reportErrors = on and true or nil
+end
+
+-- Runs inside the error, so the error handler sees the whole stack
+local function Report(err)
+    geterrorhandler()(err)
+    return err
+end
+
+-- Whether xpcall passes arguments on (retail's does); if not, they're wrapped
+local XPCALL_ARGS = select(2, xpcall(function(v) return v end, Report, true)) == true
+
+local function Guarded(fn, ...)
+    if XPCALL_ARGS then return xpcall(fn, Report, ...) end
+    local n, args = select("#", ...), { ... }
+    return xpcall(function() return fn(unpack(args, 1, n)) end, Report)
+end
+
+-- pcall, for a call that may fail (a secret value, a missing function, a blocked
+-- action): returns true and its results, or false and the error. With reporting on,
+-- the error is reported too. With it off it's a plain pcall, cheap in busy code.
+function ns.Try(fn, ...)
+    if not ns.ReportingErrors() then return pcall(fn, ...) end
+    return Guarded(fn, ...)
+end
+
+-- Runs code whose failure must always be seen: another addon's (a callback), or a
+-- step of ours that something else mustn't wait on. If it fails, the error and its
+-- stack go to the error handler, ticked or not, and this addon carries on. Returns
+-- true if it ran without error.
+function ns.SafeCall(fn, ...)
+    if type(fn) ~= "function" then return false end
+    return (Guarded(fn, ...))
+end
+
+-- The "Report all errors" tick box, at the bottom of the options page
+function ns.OptionsErrors(f)
+    local b = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+    b:SetPoint("BOTTOMLEFT", 16, 36)
+    local label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    label:SetPoint("LEFT", b, "RIGHT", 6, 0)
+    label:SetText("Report all errors")
+    b:SetHitRectInsets(0, -label:GetStringWidth() - 6, 0, 0)
+    local note = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    note:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -4)
+    note:SetPoint("RIGHT", f, "RIGHT", -24, 0)
+    note:SetJustifyH("LEFT")
+    note:SetText("For finding bugs. Shows every error this addon catches, even harmless ones, in BugSack or with /console scriptErrors 1.")
+    b:SetScript("OnShow", function(self) self:SetChecked(ns.ReportingErrors()) end)
+    b:SetScript("OnClick", function(self) ns.SetReportingErrors(self:GetChecked()) end)
+    return b
+end
+
 ns.TITLE = "Jdru Postmortem"
 ns.TAGLINE = "After a PvP fight, see what the enemy used on you."
 ns.DESCRIPTION = "When a fight with an enemy player ends, a small popup offers a breakdown: what they cast and what it did to you."
@@ -74,7 +144,7 @@ function ns.RegisterEvents(frame, ...)
         local e = select(i, ...)
         if valid then
             if valid(e) then frame:RegisterEvent(e); n = n + 1 end
-        elseif pcall(frame.RegisterEvent, frame, e) then
+        elseif ns.Try(frame.RegisterEvent, frame, e) then
             n = n + 1
         end
     end
@@ -88,7 +158,7 @@ function ns.RegisterUnitEvents(frame, unit, ...)
     local n = 0
     for i = 1, select("#", ...) do
         local e = select(i, ...)
-        if (not valid or valid(e)) and pcall(frame.RegisterUnitEvent, frame, e, unit) then n = n + 1 end
+        if (not valid or valid(e)) and ns.Try(frame.RegisterUnitEvent, frame, e, unit) then n = n + 1 end
     end
     return n
 end
@@ -115,7 +185,7 @@ end
 -- which may be secret, or nil.
 function ns.Raw(fn, ...)
     if type(fn) ~= "function" then return nil end
-    local ok, v = pcall(fn, ...)
+    local ok, v = ns.Try(fn, ...)
     if ok then return v end
 end
 
@@ -123,15 +193,6 @@ end
 function ns.Call(fn, ...) return ns.Plain(ns.Raw(fn, ...)) end
 
 function ns.Print(text) print(ns.CHAT_PREFIX .. text) end
-
--- Runs code that isn't ours (a callback). If it fails, the error goes to the error
--- handler and this addon carries on. Returns true if it ran without error.
-function ns.SafeCall(fn, ...)
-    if type(fn) ~= "function" then return false end
-    local ok, err = pcall(fn, ...)
-    if not ok then geterrorhandler()(err) end
-    return ok
-end
 
 -- Windows out of the way in combat: hidden when it starts, back when it ends.
 -- Only for plain frames: a secure one can't be shown or hidden in combat. (The popup
@@ -154,7 +215,7 @@ combatEvents:SetScript("OnEvent", function(_, event)
         ns.HidingForCombat = true
         for f in pairs(combatWatched) do
             if f:IsShown() then
-                pcall(f.Hide, f)
+                ns.Try(f.Hide, f)
                 combatHidden[f] = true
             end
         end

@@ -81,7 +81,9 @@ end
 
 local function Register()
     if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then return end
-    category = Settings.RegisterCanvasLayoutCategory(Build(), ns.TITLE)
+    local panel = Build()
+    ns.OptionsErrors(panel)
+    category = Settings.RegisterCanvasLayoutCategory(panel, ns.TITLE)
     Settings.RegisterAddOnCategory(category)
 end
 
@@ -94,6 +96,5 @@ local ev = CreateFrame("Frame")
 ns.RegisterEvents(ev, "PLAYER_LOGIN")
 ev:SetScript("OnEvent", function(self)
     self:UnregisterAllEvents()
-    local ok, err = pcall(Register)
-    if not ok then ns.Print("couldn't add the options page: " .. tostring(err)) end
+    if not ns.SafeCall(Register) then ns.Print("couldn't add the options page.") end
 end)

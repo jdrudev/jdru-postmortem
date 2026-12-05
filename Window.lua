@@ -23,7 +23,7 @@ local focus -- the one enemy being shown, nil for all
 local function SpellRow(r, id, extra)
     local role, class = ns.SpellRole(id)
     r.onEnter = function()
-        pcall(GameTooltip.SetSpellByID, GameTooltip, id)
+        ns.Try(GameTooltip.SetSpellByID, GameTooltip, id)
         if GameTooltip:NumLines() == 0 then GameTooltip:SetText(ns.SpellName(id)) end
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine(ns.ROLE_NAME[role], 0.6, 0.8, 1)
@@ -45,11 +45,11 @@ local function DrawSpell(r, c)
         r.name:SetText("Hidden spell")
         name = true
     elseif c.aura then
-        icon = pcall(function() r.icon:SetTexture(c.icon) end)
-        name = pcall(function() r.name:SetText(c.text) end)
+        icon = ns.Try(function() r.icon:SetTexture(c.icon) end)
+        name = ns.Try(function() r.name:SetText(c.text) end)
     else
-        icon = pcall(function() r.icon:SetTexture((C_Spell.GetSpellTexture(c.spell))) end)
-        name = pcall(function() r.name:SetText((C_Spell.GetSpellName(c.spell))) end)
+        icon = ns.Try(function() r.icon:SetTexture((C_Spell.GetSpellTexture(c.spell))) end)
+        name = ns.Try(function() r.name:SetText((C_Spell.GetSpellName(c.spell))) end)
     end
     if not icon then r.icon:SetTexture(ns.UNKNOWN_ICON) end
     if not name then r.name:SetText("?") end
@@ -176,7 +176,7 @@ local CC_TYPES = {
 local function DrawControl(r, c)
     local orange = CreateColor(1, 0.6, 0, 0.35)
     ns.TintRow(r, 1, 0.6, 0, 0.5)
-    pcall(r.glow.SetGradient, r.glow, "HORIZONTAL", orange, orange) -- across the whole row
+    ns.Try(r.glow.SetGradient, r.glow, "HORIZONTAL", orange, orange) -- across the whole row
     r.value:SetText(c.dur and string.format("|cffff9900%.1fs|r", c.dur) or "")
     local kind = CC_TYPES[c.type]
     local label = c.spell and ns.SpellName(c.spell) or kind and kind[1] or c.type and "Crowd control"
@@ -247,7 +247,7 @@ local function DrawEvents(y, events, sided, many)
                 r.value:SetTextColor(1, 0.4, 0.4)
             end
             if c.count and c.last > c.t then r.value:SetText(string.format("|cff999999to %.1fs|r", c.last)) end
-            if c.live then drew = pcall(r.value.SetText, r.value, c.amount) and drew end
+            if c.live then drew = ns.Try(r.value.SetText, r.value, c.amount) and drew end
         elseif c.kind == "avoid" then
             DrawAvoided(r, c, many and not left) -- the who column names them on the left
         else
@@ -738,7 +738,7 @@ local function BuildFight()
         if i == 2 then a, b = b, a end
         line:SetHeight(1.5)
         line:SetColorTexture(1, 1, 1, 1)
-        if not pcall(line.SetGradient, line, "HORIZONTAL", a, b) then line:SetColorTexture(c[1], c[2], c[3], 0.4) end
+        if not ns.Try(line.SetGradient, line, "HORIZONTAL", a, b) then line:SetColorTexture(c[1], c[2], c[3], 0.4) end
         f.divider[i] = line
     end
     for i = 1, 2 do

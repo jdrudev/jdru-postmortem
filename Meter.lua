@@ -22,7 +22,7 @@ end
 -- Turns the game's damage meter on. Returns true if it's on now, or false and why not.
 function ns.TurnMeterOn()
     if InCombatLockdown() then return false, "not in combat" end
-    if ns.MeterState() == "off" then pcall(C_CVar.SetCVar, "damageMeterEnabled", "1") end
+    if ns.MeterState() == "off" then ns.Try(C_CVar.SetCVar, "damageMeterEnabled", "1") end
     if ns.MeterState() == "on" then return true end
     return false, "the game didn't allow it"
 end

@@ -57,7 +57,7 @@ function ns.IsLowbieKill(recap, e)
 end
 
 local function Cluck()
-    if ns.db.cluck then pcall(PlaySoundFile, ns.CLUCK_SOUND, "Master") end
+    if ns.db.cluck then ns.Try(PlaySoundFile, ns.CLUCK_SOUND, "Master") end
 end
 
 ---------------------------------------------------------------------------

@@ -101,6 +101,7 @@ Go to **Options > AddOns > Jdru Postmortem** or type `/pm options`.
 - **An instant spell is missing.** The game only tells addons about enemy casts with a cast time. Some instant ones show as a debuff, a buff or a hit.
 - **A cast is missing.** Casts only show for your target, your focus and enemies with a nameplate.
 - **A bubble or other defensive is missing.** In combat the game hides enemy buffs from addons. The fight says when that happened. Immune hits on a paladin or mage are marked as a likely bubble or Ice Block.
+- **Something not working?** Tick **Report all errors** at the bottom of the options page, and have BugSack on (or type `/console scriptErrors 1`). Every error the addon catches then shows, ready to copy into a report.
 - **Something else?** Type `/pm diag` and include the text in your report. It starts with your version, which the window titles show too.
 
 The last 20 fights are saved on your computer, with the enemies' names. Your stats and your record against each enemy player are kept until you clear them.

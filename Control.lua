@@ -31,7 +31,7 @@ local function OnAdded(unit, index)
     local entry = { at = GetTime() }
     -- the fields may be secret, and so may the table itself
     local minor = false
-    local ok = pcall(function()
+    local ok = ns.Try(function()
         minor = Plain(data.displayType) == 0 -- the game's own alert leaves these out
         entry.icon, entry.text = data.iconTexture, data.displayText
         entry.type, entry.len, entry.spell = Plain(data.locType), Plain(data.duration), Plain(data.spellID)

@@ -146,8 +146,7 @@ function ns.HasCodex() return type(SlashCmdList.JDRUCLASSCODEX) == "function" en
 
 function ns.OpenCodex(class)
     if not (class and ns.HasCodex()) then return end
-    local ok, err = pcall(SlashCmdList.JDRUCLASSCODEX, class:lower())
-    if not ok then ns.Print("couldn't open ClassCodex: " .. tostring(err)) end
+    if not ns.SafeCall(SlashCmdList.JDRUCLASSCODEX, class:lower()) then ns.Print("couldn't open ClassCodex.") end
 end
 
 function ns.LinkSpell(id)

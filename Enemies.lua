@@ -130,7 +130,7 @@ ev:SetScript("OnEvent", function(_, _, guid)
         ns.Diag("enemy gear readable", "yes")
         ns.RefreshWindow(w.recap)
     end
-    if not (InspectFrame and InspectFrame:IsShown()) and ClearInspectPlayer then pcall(ClearInspectPlayer) end
+    if not (InspectFrame and InspectFrame:IsShown()) and ClearInspectPlayer then ns.Try(ClearInspectPlayer) end
 end)
 
 function ns.RequestGear(recap)
@@ -141,7 +141,7 @@ function ns.RequestGear(recap)
         if e.guid == guid then
             if Call(CanInspect, "target") ~= true then return end
             waiting = { recap = recap, enemy = e }
-            pcall(NotifyInspect, "target")
+            ns.Try(NotifyInspect, "target")
             return
         end
     end
