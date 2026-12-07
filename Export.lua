@@ -54,7 +54,7 @@ local function Role(id) return id and ns.ROLE_NAME[(ns.SpellRole(id))] or nil en
 local function Expand(recap)
     local out = {
         when = date("%Y-%m-%d %H:%M:%S", recap.when), zone = recap.zone, duration = recap.duration, yourLevel = recap.myLevel,
-        outcome = recap.outcome, killer = recap.killer, victim = recap.victim,
+        outcome = recap.outcome, killer = recap.killer, victim = recap.victim, duel = recap.duel, duelWith = recap.duelWith,
         ccEffects = recap.ccCount, ccSeconds = recap.ccSeconds, yourInterrupts = recap.interrupts,
         hiddenHits = recap.hidden, unattributedDamage = recap.unattributed,
         enemies = {}, yourDamage = {}, yourCasts = {}, enemyCasts = {}, interruptsOnYou = {}, lastHits = {},
@@ -62,7 +62,7 @@ local function Expand(recap)
     for _, e in ipairs(recap.enemies) do
         local x = { name = e.name, class = e.class, level = e.level, race = e.race, pet = e.pet, died = e.dead,
             damageToYou = e.total, damageToThem = e.dealt, yourDamage = e.mine, hits = {}, alsoUsed = {}, gear = e.gear,
-            buffsHiddenInCombat = e.buffsHidden }
+            buffsHiddenInCombat = e.buffsHidden, seenNoDamage = e.seen }
         for _, sp in ipairs(e.spells) do
             x.hits[#x.hits + 1] = { spellID = sp.id, spell = Spell(sp.id), role = Role(sp.id), amount = sp.amount, othersToo = sp.shared }
         end
@@ -95,8 +95,10 @@ local function Expand(recap)
         out.interruptsOnYou[#out.interruptsOnYou + 1] = { at = s.t, spellID = s.id, spell = Spell(s.id), by = e and e.name }
     end
     for _, h in ipairs(recap.deathHits or {}) do
-        out.lastHits[#out.lastHits + 1] = { spellID = h.id, spell = Spell(h.id) or h.name, source = h.source, amount = h.amount,
-            secondsBefore = h.before, hp = h.hp }
+        out.lastHits[#out.lastHits + 1] = { spellID = h.id, spell = Spell(h.id) or h.name or h.env, source = h.source,
+            sourceClass = h.class, sourceKind = h.by, amount = h.amount, overkill = h.overkill, crit = h.crit,
+            glancing = h.glancing, crushing = h.crushing, absorbed = h.absorbed, blocked = h.blocked, resisted = h.resisted,
+            school = h.school, overTime = h.dot, ranged = h.ranged, environment = h.env, secondsBefore = h.before, hp = h.hp }
     end
     return out
 end
@@ -235,10 +237,12 @@ local FIELDS = {
     ccCount = NUMBER, ccSeconds = NUMBER, interrupts = NUMBER, unattributed = NUMBER,
     t = NUMBER, seq = NUMBER, id = NUMBER, spell = NUMBER, amount = NUMBER, school = NUMBER, dur = NUMBER,
     from = NUMBER, to = NUMBER, before = NUMBER, hp = NUMBER, overkill = NUMBER, enemy = NUMBER,
-    total = NUMBER, dealt = NUMBER, level = NUMBER,
-    zone = STRING, outcome = STRING, killer = STRING, victim = STRING, name = STRING, guid = STRING,
+    total = NUMBER, dealt = NUMBER, level = NUMBER, absorbed = NUMBER, blocked = NUMBER, resisted = NUMBER,
+    zone = STRING, outcome = STRING, killer = STRING, victim = STRING, name = STRING, guid = STRING, killerGUID = STRING,
     class = STRING, race = STRING, kind = STRING, action = STRING, source = STRING, type = STRING, partial = STRING,
+    by = STRING, env = STRING, duel = STRING, duelWith = STRING,
     pet = BOOL, dead = BOOL, killedByYou = BOOL, buffsHidden = BOOL, crit = BOOL, you = BOOL, bySpell = BOOL,
+    glancing = BOOL, crushing = BOOL, dot = BOOL, ranged = BOOL, seen = BOOL,
     enemies = LIST, spells = LIST, mySpells = LIST, mySpellsAll = LIST, myCasts = LIST, casts = LIST,
     deathHits = LIST, cc = LIST, ccSpans = LIST, interrupted = LIST, debuffs = LIST, gear = LIST,
     auras = MAP,
@@ -299,6 +303,7 @@ function Clean(t)
     end
     -- so they never match your own rivals, while the fight's own parts still match each other
     if out.guid then out.guid = "shared-" .. out.guid end
+    if out.killerGUID then out.killerGUID = "shared-" .. out.killerGUID end
     return out
 end
 
@@ -349,6 +354,7 @@ function ns.ShowDiag()
     out[#out + 1] = "damage meter API: " .. tostring(ns.MeterAvailable())
         .. ", available: " .. tostring(ns.Call(C_DamageMeter and C_DamageMeter.IsDamageMeterAvailable))
         .. ", turned on: " .. tostring(ns.Call(C_CVar and C_CVar.GetCVar, "damageMeterEnabled"))
+    out[#out + 1] = "enemy nameplates: " .. tostring(ns.Call(C_CVar and C_CVar.GetCVar, "nameplateShowEnemies"))
     out[#out + 1] = "secret values in this game: " .. tostring(ns.Call(C_Secrets and C_Secrets.HasSecretRestrictions))
     out[#out + 1] = "ClassCodex: " .. tostring(ns.HasCodex())
     out[#out + 1] = "saved fights: " .. #ns.db.recaps

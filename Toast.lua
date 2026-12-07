@@ -17,7 +17,12 @@ local NextFriend -- shows the next friend's death if the popup is free (below)
 
 -- The enemy the fight is about: your killer, else who you killed, else the biggest hitter
 function ns.MainEnemy(recap)
-    local want = recap.outcome == "died" and recap.killer or recap.outcome == "killed" and recap.victim
+    if recap.outcome == "died" then
+        for _, e in ipairs(recap.enemies) do
+            if ns.IsKiller(recap, e) then return e end
+        end
+    end
+    local want = recap.duel and recap.duelWith or recap.outcome == "killed" and recap.victim
     for _, e in ipairs(recap.enemies) do
         if want and e.name == want then return e end
     end
@@ -31,8 +36,12 @@ end
 function ns.Headline(recap)
     local e = ns.MainEnemy(recap)
     local verb
-    if recap.outcome == "died" then
-        verb = recap.killer == e.name and "|cffff5050You died to|r " or "|cffff5050You died|r fighting "
+    if recap.duel == "won" and recap.outcome ~= "died" then
+        verb = "|cff50ff50You won a duel against|r "
+    elseif recap.duel == "lost" and recap.outcome ~= "died" then
+        verb = "|cffff5050You lost a duel to|r "
+    elseif recap.outcome == "died" then
+        verb = ns.IsKiller(recap, e) and "|cffff5050You died to|r " or "|cffff5050You died|r fighting "
     elseif recap.outcome == "killed" then
         verb = e.killedByYou and "|cff50ff50You killed|r " or "|cff50ff50Enemy died:|r "
     else

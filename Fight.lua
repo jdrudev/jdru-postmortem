@@ -11,14 +11,17 @@ when you're out of it. Every attempt that ends is noted for /pm diag.
 
 A saved recap:
   when, zone, duration, myLevel (yours as it began), diedAt (seconds in), outcome ("died", "killed" or
-  "fought"), killer, victim
+  "fought"), killer, killerGUID, victim, duel ("won" or "lost": a duel, its result from chat) and duelWith
+  (the enemy's name), withFriend, avenged (Friends.lua)
   enemies = { { name, guid, class, level, race, pet, total, dealt, mine, spells,
-                auras, debuffs, gear, dead, killedByYou, diedAt, buffsHidden } }
+                auras, debuffs, gear, dead, killedByYou, diedAt, buffsHidden, seen } }
+                seen: no damage either way, but they cast, buffed or healed in the fight
   mySpells, mySpellsAll, hidden, unattributed, interrupts (yours on them)
   myCasts = { { t, seq, spell, guid } } (those not hidden; guid: see Casts.lua)
   casts = { { t, seq, guid, name, kind, spell or hidden = true, school, crit, partial, action, you, bySpell } }
           (theirs, and hits on them: see Casts.lua)
-  deathHits (oldest first), maxHealth
+  deathHits = { { id, name, source, amount, overkill, hp, before, guid, class, by ("player", "pet" or "mob"),
+              crit, glancing, crushing, absorbed, blocked, resisted, school, dot, ranged, env } } (oldest first), maxHealth
   cc = { { t, dur, type, spell } } (on you), ccSpans = { { from, to, freed } }, ccCount, ccSeconds, interrupted = { { t, id, enemy } }
 Hidden spells and CC icons can't be saved: they are in ns.live[recap].
 An enemy's buffsHidden: the game hid their buffs at some point in the fight, so a defensive may be missing.
@@ -69,14 +72,21 @@ local RIVALS = { -- fewest fights, most first
     { 3, "Grudge", "INV_Misc_Bone_HumanSkull_01" }, { 2, "Rival", "Ability_DualWield" },
 }
 
--- A win is your killing blow, a loss is theirs or their pet's
+-- Did this enemy, or their pet, land the blow that killed you? By GUID when the
+-- death recap gave one, else by name.
+function ns.IsKiller(recap, e)
+    if recap.outcome ~= "died" or e.pet then return false end
+    if recap.killerGUID and e.guid and recap.killerGUID == e.guid then return true end
+    -- else by name, and a pet by whose it can be
+    return recap.killer ~= nil and (recap.killer == e.name or ns.PetOwner(recap, recap.killer) == e)
+end
+
+-- A win is your killing blow or a duel won, a loss is theirs or their pet's, or a duel lost
 local function Tally(recap, e, r)
     r.fights = r.fights + 1
-    if e.killedByYou then r.won = r.won + 1 end
-    if recap.outcome == "died" and recap.killer
-        and (recap.killer == e.name or ns.PetOwner(recap, recap.killer) == e) then
-        r.lost = r.lost + 1
-    end
+    local duel = recap.duel and recap.duelWith == e.name and recap.duel
+    if e.killedByYou or duel == "won" then r.won = r.won + 1 end
+    if ns.IsKiller(recap, e) or duel == "lost" then r.lost = r.lost + 1 end
 end
 
 ---------------------------------------------------------------------------
@@ -107,13 +117,15 @@ local function AddStats(s, recap)
         if h.amount and h.amount > (s.hit and s.hit.amount or 0) then s.hit = { id = h.id, name = h.name, amount = h.amount } end
         if h.overkill and h.overkill > (s.over and s.over.amount or 0) then s.over = { id = h.id, name = h.name, amount = h.overkill } end
     end
+    -- duels count here, never as kills or deaths (so not towards your title)
+    if recap.duel == "won" then add("duelsWon", 1) elseif recap.duel == "lost" then add("duelsLost", 1) end
     if not died then return end
     add("deaths", 1)
     if seconds > 0 and (not s.quickest or seconds < s.quickest) then s.quickest = seconds end
     s.zones, s.classes = s.zones or {}, s.classes or {}
     if recap.zone then s.zones[recap.zone] = (s.zones[recap.zone] or 0) + 1 end
     for _, e in ipairs(recap.enemies) do
-        if e.class and recap.killer and (recap.killer == e.name or ns.PetOwner(recap, recap.killer) == e) then
+        if e.class and ns.IsKiller(recap, e) then
             s.classes[e.class] = (s.classes[e.class] or 0) + 1
             break
         end
@@ -233,7 +245,9 @@ local function SetOutcome(recap, live)
         if e.dead and (not victim or (e.killedByYou and not victim.killedByYou)) then victim = e end
     end
     recap.outcome = live.diedAt and "died" or victim and "killed" or "fought"
-    recap.killer = live.diedAt and recap.deathHits and recap.deathHits[#recap.deathHits].source or nil
+    local last = live.diedAt and recap.deathHits and recap.deathHits[#recap.deathHits]
+    recap.killer = last and last.source or nil
+    recap.killerGUID = last and last.guid or nil
     recap.victim = victim and victim.name or nil
 end
 
@@ -278,6 +292,54 @@ local function AddBuffReads(into, from)
     end
 end
 
+-- Enemy players who cast, buffed or healed in the fight but did no damage either way,
+-- such as a healer keeping your attacker up. Only outside instances: a battleground
+-- has dozens of nameplates. Each needs a few things seen, and only the busiest count.
+local SEEN_KINDS = { cast = true, channel = true, stopped = true, buff = true, heal = true, debuff = true }
+local SEEN_MIN, SEEN_MAX = 2, 4
+local function AddSeen(recap, live)
+    if live.seenAdded then return end
+    live.seenAdded = true
+    if Call(IsInInstance) then return end
+    local have, count, names = {}, {}, {}
+    for _, e in ipairs(recap.enemies) do
+        if e.guid then have[e.guid] = true end
+        if e.name then have[e.name] = true end
+    end
+    for _, c in ipairs(live.casts or {}) do
+        local guid, name = c.guid, Plain(c.name)
+        if SEEN_KINDS[c.kind] and type(guid) == "string" and guid:find("^Player%-") and type(name) == "string"
+            and not have[guid] and not have[name] then
+            count[guid] = (count[guid] or 0) + 1
+            names[guid] = name
+        end
+    end
+    local busy = {}
+    for guid, n in pairs(count) do
+        if n >= SEEN_MIN then busy[#busy + 1] = guid end
+    end
+    table.sort(busy, function(a, b) return count[a] > count[b] end)
+    for i = 1, math.min(#busy, SEEN_MAX) do
+        local guid = busy[i]
+        local class = ns.PlayerByGUID and ns.PlayerByGUID(guid)
+        recap.enemies[#recap.enemies + 1] = { name = names[guid], guid = guid, class = class, seen = true, spells = {}, total = 0 }
+    end
+end
+
+-- A duel's result, from chat (Meter.lua), on the enemy it was with
+local function SetDuel(recap, live)
+    if recap.duel then return end
+    local won, opponent = ns.DuelResult(live.from - 5)
+    if won == nil then return end
+    local short = ns.ShortName(opponent)
+    for _, e in ipairs(recap.enemies) do
+        if not e.pet and ns.ShortName(e.name) == short then
+            recap.duel, recap.duelWith = won and "won" or "lost", e.name
+            return
+        end
+    end
+end
+
 -- Fills in what can arrive late. Safe to call again.
 local function Update(recap)
     local live = ns.live[recap]
@@ -286,6 +348,8 @@ local function Update(recap)
         recap.diedAt = math.floor((live.diedAt - live.from) * 10 + 0.5) / 10
         if not recap.deathHits then recap.deathHits, recap.maxHealth = ns.ReadDeath(live.deathID) end
     end
+    AddSeen(recap, live)
+    SetDuel(recap, live)
     for _, snap in ipairs(live.snaps) do ns.AttachSnapshot(recap, snap) end
     for _, e in ipairs(recap.enemies) do
         local n = e.guid and not e.pet and live.buffReads and live.buffReads[e.guid]
@@ -425,6 +489,17 @@ local function Finish(f, data)
     end)
 end
 
+-- A duel's result came after its fight was built: put it on the fight (Meter.lua)
+function ns.DuelEnded()
+    local recap = ns.db and ns.db.recaps[1]
+    if not (recap and ns.live[recap]) or recap.duel then return end
+    SetDuel(recap, ns.live[recap])
+    if recap.duel then
+        ns.RefreshToast(recap)
+        ns.RefreshWindow(recap)
+    end
+end
+
 -- Reads what a fight added to the meter. The game can split one fight into several
 -- sessions, so all with enemy players count. Returns data, its sessions (oldest first)
 -- and whether some are still hidden, or nil and why not.
@@ -503,6 +578,7 @@ local function TryRead(f, attempt, run)
         return retry(data.hidden > 0 and "hits still hidden" or "no players yet")
     end
     for _, ref in ipairs(refs) do ns.MarkRead(ref) end
+    ns.ProbeMeter(refs) -- what more the meter has, for /pm diag (Meter.lua)
     for i, ref in ipairs(refs) do refs[i] = tostring(ref) end
     Note(f, string.format("ok (try %d, session %s): %d enemy players, spells from mobs %d, yourself %d, unknown %d, hidden %d; your spells %d, unnamed %d",
         attempt, table.concat(refs, "+"), #data.enemies, data.mobs, data.own, data.unknown, data.hidden, #data.mySpells, data.unnamed))

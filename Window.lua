@@ -211,9 +211,11 @@ local function DrawEvents(y, events, sided, many)
             ns.TintRow(r, 0.5, 0.5, 0.5, 0.15)
         end
         if many and left and c.kind ~= "death" and c.kind ~= "free" then
-            r.who:SetText(c.who and LogName(c.who) or "|cff808080" .. (c.source or "?") .. "|r")
+            -- nobody in the fight: the death recap's name, in their class colour if it said
+            local other = c.class and ("|c" .. ns.ClassHex(c.class)) or "|cff808080"
+            r.who:SetText(c.who and LogName(c.who) or other .. (ns.ShortName(c.source) or c.source or "?") .. "|r")
         end
-        local id
+        local id, extra
         if c.kind == "death" then
             r.icon:SetTexture(SKULL)
             r.icon:SetTexCoord(0, 1, 0, 1)
@@ -226,14 +228,34 @@ local function DrawEvents(y, events, sided, many)
             r.name:SetText("|cffff9900Free|r")
         elseif c.kind == "hit" then -- from the death recap: never secret
             id = c.spell
-            r.icon:SetTexture(id and ns.SpellIcon(id) or ns.UNKNOWN_ICON)
-            r.name:SetText((id and ns.SpellName(id) or c.text or "?") .. (c.pet and " |cff999999(" .. c.pet .. ")|r" or ""))
+            local fell = c.env and c.env:upper() == "FALLING"
+            r.icon:SetTexture(id and ns.SpellIcon(id) or fell and "Interface\\Icons\\Spell_Magic_FeatherFall" or ns.UNKNOWN_ICON)
+            -- after the spell: whose pet, a mob, over time, and what was stopped
+            local notes = {}
+            if c.pet then notes[#notes + 1] = c.pet end
+            if c.mob then notes[#notes + 1] = "mob" end
+            if c.dot then notes[#notes + 1] = "over time" end
+            if c.absorbed then notes[#notes + 1] = ns.Num(c.absorbed) .. " absorbed" end
+            if c.blocked then notes[#notes + 1] = ns.Num(c.blocked) .. " blocked" end
+            if c.resisted then notes[#notes + 1] = ns.Num(c.resisted) .. " resisted" end
+            local name = id and ns.SpellName(id) or c.env and (c.env:sub(1, 1):upper() .. c.env:sub(2):lower()) or c.text or "?"
+            r.name:SetText(name .. (#notes > 0 and " |cff999999(" .. table.concat(notes, ", ") .. ")|r" or ""))
             local over = type(c.overkill) == "number" and c.overkill > 0 and c.overkill
             if over then
                 r.value:SetWidth(104)
                 r.name:SetWidth(math.max(1, r.nameW - 40))
             end
-            r.value:SetText("|cffff5050" .. ns.Num(c.amount) .. "|r" .. (over and " |cff999999(" .. ns.Num(over) .. " overkill)|r" or ""))
+            local how = c.crit and " crit" or c.crushing and " crushing" or c.glancing and " glancing" or ""
+            r.value:SetText("|cffff5050" .. ns.Num(c.amount) .. how .. "|r" .. (over and " |cff999999(" .. ns.Num(over) .. " overkill)|r" or ""))
+            -- the whole line in the tooltip, for when the row cuts it short
+            extra = (c.source and c.source .. ": " or "") .. ns.Num(c.amount) .. how
+                .. (over and ", " .. ns.Num(over) .. " overkill" or "") .. (#notes > 0 and " (" .. table.concat(notes, ", ") .. ")" or "")
+            if not id then
+                r.onEnter = function()
+                    GameTooltip:SetText(name)
+                    GameTooltip:AddLine(extra, 0.8, 0.8, 0.8, true)
+                end
+            end
         elseif c.kind == "struck" or c.kind == "heal" or c.kind == "hitThem" then -- the amount is secret, and isn't saved
             if c.kind == "heal" then
                 r.icon:SetTexture("Interface\\Icons\\Spell_Holy_FlashHeal")
@@ -256,7 +278,7 @@ local function DrawEvents(y, events, sided, many)
             local tag = type(id) == "number" and c.kind ~= "stopped" and c.kind ~= "debuff" and not c.mine and ns.BuffTag(id)
             r.value:SetText(tag and ("|cff80d0ff" .. tag .. "|r") or TAG[c.kind] or "")
         end
-        if type(id) == "number" then SpellRow(r, id) end -- only when the game didn't hide it
+        if type(id) == "number" then SpellRow(r, id, extra) end -- only when the game didn't hide it
     end
     if #events > 0 then ns.Diag("cast icons and names drawn without errors", drew and "yes" or "no") end
     return y
@@ -448,15 +470,17 @@ local function Timeline(recap, withMine)
     for _, h in ipairs(recap.deathHits or {}) do
         local t, who = diedAt - (h.before or 0), nil
         for _, e in ipairs(recap.enemies) do
-            if e.name == h.source then who = e break end
+            if (h.guid and e.guid == h.guid) or (e.name and e.name == h.source) then who = e break end
         end
         local pet
-        if not who then
+        if not who and h.by ~= "mob" and h.by ~= "player" then -- a pet, or older fights that didn't say
             who = PetOwner(recap, h.source)
             pet = who and h.source
         end
         if t > -6 and (not focus or not who or who == focus) then
-            add({ t = t, kind = "hit", spell = h.id, text = h.name, amount = h.amount, overkill = h.overkill, pet = pet }, who, h.source)
+            add({ t = t, kind = "hit", spell = h.id, text = h.name or h.env, amount = h.amount, overkill = h.overkill, pet = pet,
+                crit = h.crit, glancing = h.glancing, crushing = h.crushing, absorbed = h.absorbed, blocked = h.blocked,
+                resisted = h.resisted, dot = h.dot, mob = h.by == "mob" or nil, class = h.class, env = h.env }, who, h.source)
         end
     end
     -- crowd control on you: the game doesn't say whose, so it shows for every enemy
@@ -565,12 +589,15 @@ local function DrawMeter(y, recap, many)
         r.lead:SetWidth(valueW)
         local rate = "  |cffcccccc(" .. ns.Num(x.total / seconds) .. "/s)|r"
         if e then
-            local end_ = recap.outcome == "died" and recap.killer == e.name and "  |cffff5050killed you|r"
+            local duel = recap.duel and recap.duelWith == e.name and recap.duel
+            local end_ = ns.IsKiller(recap, e) and "  |cffff5050killed you|r"
+                or duel and (duel == "won" and "  |cff50ff50duel won|r" or "  |cffff5050duel lost|r")
                 or e.dead and (e.killedByYou and "  |cff50ff50killed|r" or "  |cff50ff50died|r") or ""
             r.name:SetText(ns.EnemyName(e) .. ns.RivalIconText(e) .. end_)
             r.sub:SetText(ns.EnemyKind(e))
-            r.value:SetText(ns.Num(x.total) .. " to you" .. rate)
-            r.lead:SetText(e.pet and "" or ns.Num(ns.DamageTo(recap, e)) .. " from you")
+            local idle = e.seen and x.total == 0 and ns.DamageTo(recap, e) == 0 -- cast or healed, but no damage either way
+            r.value:SetText(idle and "|cff999999Seen, no damage|r" or ns.Num(x.total) .. " to you" .. rate)
+            r.lead:SetText((e.pet or idle) and "" or ns.Num(ns.DamageTo(recap, e)) .. " from you")
         else
             r.name:SetText("|c" .. ns.ClassHex(x.class) .. "You|r")
             r.sub:SetText(ns.ClassName(x.class))
@@ -819,6 +846,9 @@ local function Outcome(recap)
         if e.dead then deaths = deaths + 1 end
         if e.dead and e.killedByYou then kills = kills + 1 end
     end
+    if recap.duel and recap.outcome ~= "died" then
+        return recap.duel == "won" and "|cff50ff50Won duel|r" or "|cffff5050Lost duel|r"
+    end
     if recap.outcome == "died" then
         return "|cffff5050You died|r" .. (kills > 0 and ("|cff50ff50, " .. kills .. (kills == 1 and " kill|r" or " kills|r")) or "")
     end
@@ -921,6 +951,11 @@ local function RefreshStats()
         local function Spell(x) return (x.id and ns.SpellName(x.id) or x.name or "?") .. ", " .. ns.Num(x.amount) end
         local kills, deaths = s.kills or 0, s.deaths or 0
         add("Ability_DualWield", "Record", "|cff50ff50" .. Plural(kills, "kill", "kills") .. "|r, |cffff5050" .. Plural(deaths, "death", "deaths") .. "|r")
+        local won, lost = s.duelsWon or 0, s.duelsLost or 0
+        if won + lost > 0 then
+            add("Ability_Parry", "Duels", "|cff50ff50" .. won .. " won|r, |cffff5050" .. lost .. " lost|r",
+                lost == 0 and won >= 3 and "Undefeated, for now." or nil)
+        end
         if (s.lowKills or 0) > 0 then
             add("Spell_Magic_PolymorphChicken", "Lowbie kills", s.lowKills .. " of " .. Plural(kills, "kill", "kills"),
                 ns.IsChicken() and "Bawk bawk. Try someone your own level." or nil)
@@ -999,9 +1034,9 @@ local function RefreshList()
         r.name:SetText(Names(recap))
         r:SetHeight(24)
         y = y + 4
-        if recap.outcome == "died" then
+        if recap.outcome == "died" or recap.duel == "lost" then
             ns.TintRow(r, 1, 0.25, 0.25, 0.22)
-        elseif recap.outcome == "killed" then
+        elseif recap.outcome == "killed" or recap.duel == "won" then
             ns.TintRow(r, 0.25, 1, 0.25, 0.16)
         else
             ns.TintRow(r, 0.6, 0.6, 0.6, 0.12)
@@ -1059,6 +1094,23 @@ local function Card(key, from, to)
     t:SetShown(to > from)
 end
 
+-- With enemy nameplates off, says so above the log, with a button to turn them on.
+-- Returns the y below it.
+local function NameplateNote(y)
+    win.plates = win.plates or ns.CreateButton(win.content, "Turn on", 80, ns.NameplatesButton)
+    win.plates:SetFrameLevel(win.content:GetFrameLevel() + 5) -- above the rows
+    win.plates:Hide()
+    if not ns.NameplatesOff() then return y end
+    local note
+    note, y = win.pool.Text(y, "GameFontNormal", "|cffff9900Enemy nameplates are off, so most of their casts are missed.|r")
+    note.name:SetWidth(win.contentWidth - 100)
+    ns.TintRow(note, 1, 0.6, 0, 0.25)
+    win.plates:ClearAllPoints()
+    win.plates:SetPoint("RIGHT", note, "RIGHT", -4, 0)
+    win.plates:Show()
+    return y + 6
+end
+
 -- Redraws what's open. With a recap: the fight window only if it shows that one.
 function ns.RefreshWindow(only)
     RefreshList()
@@ -1082,6 +1134,7 @@ function ns.RefreshWindow(only)
         win.secretPool.SetWidth(win.contentWidth)
         y = DrawMeter(y, recap, many)
         Card("people", 0, y - 4)
+        y = NameplateNote(y)
         y = Section(y, "log", title)
         return DrawTimeline(y, recap, sided, many) + 6
     end)

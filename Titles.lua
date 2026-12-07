@@ -117,7 +117,7 @@ local function Recent(recaps)
             r.deaths = r.deaths + 1
             if seconds <= QUICK_DEATH then r.quick = r.quick + 1 end
             for _, e in ipairs(recap.enemies) do
-                if e.class and recap.killer and (recap.killer == e.name or ns.PetOwner(recap, recap.killer) == e) then
+                if e.class and ns.IsKiller(recap, e) then
                     killers[e.class] = (killers[e.class] or 0) + 1
                     break
                 end

@@ -11,6 +11,9 @@ local function Build()
 
     local desc = ns.OptionsHeader(f, ns.DESCRIPTION)
     local meter = ns.OptionsText(f, "GameFontHighlight", desc, -10, "")
+    local plates = ns.OptionsText(f, "GameFontHighlight", meter, -6, "")
+    local platesOn = ns.CreateButton(f, "Turn on", 70, function() ns.NameplatesButton() end)
+    platesOn:SetPoint("LEFT", plates, "LEFT", 370, 0) -- after the line's text
 
     local checks = {}
     local function Check(key, text, onChange)
@@ -30,7 +33,7 @@ local function Build()
         b:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, y)
         return b
     end
-    local toast = Below(Check("toast", "Show the popup after a fight with an enemy player"), meter, -10)
+    local toast = Below(Check("toast", "Show the popup after a fight with an enemy player"), plates, -10)
     local sound = Below(Check("sound", "Play a sound with it"), toast, 0)
     local cluck = Below(Check("cluck", "Cluck when you kill a player 10 or more levels below you"), sound, 0)
     local shareTitle = Below(Check("shareTitle", "Share your titles with friends who have Postmortem", ns.FriendsOptionsChanged), cluck, 0)
@@ -62,7 +65,12 @@ local function Build()
         meter:SetText(state == "on" and "Damage meter: |cff50ff50on|r"
             or state == "off" and "Damage meter: |cffff5050off|r. Postmortem needs it: type /pm meter to turn it on."
             or "Damage meter: |cffff5050this game has none|r, so fights can't be recorded.")
+        local off = ns.NameplatesOff()
+        plates:SetText(off and "Enemy nameplates: |cffff9900off|r, so most enemy casts are missed."
+            or "Enemy nameplates: |cff50ff50on|r")
+        platesOn:SetShown(off)
     end
+    ns.RefreshOptions = Update
     f:SetScript("OnShow", Update)
     Update()
     return f

@@ -290,9 +290,8 @@ end
 -- The enemy player who killed you, a pet's owner for a pet
 local function Killer(recap)
     for _, e in ipairs(recap.enemies) do
-        if not e.pet and e.name == recap.killer then return e end
+        if ns.IsKiller(recap, e) then return e end
     end
-    return ns.PetOwner and ns.PetOwner(recap, recap.killer) or nil
 end
 
 -- After a fight's recap is built, and again when late details arrive (Fight.lua)
