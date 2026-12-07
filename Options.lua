@@ -33,9 +33,10 @@ local function Build()
     local toast = Below(Check("toast", "Show the popup after a fight with an enemy player"), meter, -10)
     local sound = Below(Check("sound", "Play a sound with it"), toast, 0)
     local cluck = Below(Check("cluck", "Cluck when you kill a player 10 or more levels below you"), sound, 0)
-    local shareTitle = Below(Check("shareTitle", "Share your title with friends who have Postmortem", ns.FriendsOptionsChanged), cluck, 0)
+    local shareTitle = Below(Check("shareTitle", "Share your titles with friends who have Postmortem", ns.FriendsOptionsChanged), cluck, 0)
     local shareDeaths = Below(Check("shareDeaths", "Tell them when a player kills you: who, and where", ns.FriendsOptionsChanged), shareTitle, 0)
-    local minimap = Below(Check("minimap", "Show the minimap button", ns.UpdateMinimap), shareDeaths, 0)
+    local friendTitles = Below(Check("friendTitles", "Say in your chat when one of them earns a new title"), shareDeaths, 0)
+    local minimap = Below(Check("minimap", "Show the minimap button", ns.UpdateMinimap), friendTitles, 0)
     local pin = Check("minimapPinned", "Pin it")
     pin:SetPoint("LEFT", minimap, "LEFT", 260, 0)
 
@@ -52,7 +53,8 @@ local function Build()
     for i, c in ipairs(ns.COMMANDS) do
         last = ns.OptionsText(f, "GameFontHighlightSmall", last, i == 1 and -8 or -4, "|cffffd100" .. c[1] .. "|r  " .. c[2])
     end
-    ns.OptionsText(f, "GameFontDisableSmall", last, -14, "Move the popup in Edit Mode. You can set a key in Options > Keybindings > AddOns. The game hides most enemy spells, so after a /reload those casts only show as hidden.")
+    -- the last line: the page scrolls, with "Report all errors" under it (Shared.lua)
+    f.last = ns.OptionsText(f, "GameFontDisableSmall", last, -14, "Move the popup in Edit Mode. You can set a key in Options > Keybindings > AddOns. The game hides most enemy spells, so after a /reload those casts only show as hidden.")
 
     local function Update()
         for _, u in ipairs(checks) do u() end

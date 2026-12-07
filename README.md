@@ -50,21 +50,39 @@ An enemy player you've fought twice or more gets an icon after their name. It ge
 | 5 | Nemesis |
 | 10 | Archenemy |
 
+### Titles
+
+Your title sits on a banner on top of the fight list. It's your rank, and it goes up and down with how your fights go. Kills of players far below your level don't count. Hover over the banner for the whole ladder, and click it for your stats.
+
+| Ladder, best first |
+|---|
+| Local Legend |
+| Public Menace |
+| Slightly Dangerous |
+| Perfectly Balanced |
+| Good Sport |
+| Professional Victim |
+| Just Passing Through |
+
+Sometimes you also earn a **secret title**, for how you've been fighting lately. It shows under your rank, and hovering over the banner says what earned it. What the others are, and how to get them, is for you to find out. A new title is announced in your chat, and the banner flashes.
+
+Keep killing players 10 or more levels below you and you become a **Certified Chicken**: it replaces your rank and any secret title, and Postmortem's icon turns into a chicken until you earn your way out. Each of those kills clucks, which you can turn off in the options. Levels count as they were in that fight.
+
 ### Stats
 
-Your record, your nemesis, the scariest class, what hit you hardest, how long you spent controlled and more, over all your fights. You also get a title. You may not like it: hover over it for the others.
-
-Keep killing players 10 or more levels below you and you become a **Certified Chicken**: it beats every other title, and Postmortem's icon turns into a chicken until you earn your way out. Each of those kills clucks, which you can turn off in the options. Levels count as they were in that fight.
+Your record, your nemesis, the scariest class, what hit you hardest, how long you spent controlled and more, over all your fights.
 
 <p align="center"><img src="assets/stats.png" alt="The stats page" width="444"></p>
 
 ### Friends
 
-Friends who have Postmortem too, in-game or on Battle.net, show with their titles under the **Friends** bookmark on the right of the fight list. When you log in, Postmortem says hello to your friends online and theirs answer.
+Friends who have Postmortem too, in-game or on Battle.net, show with their titles and secret titles under the **Friends** bookmark on the right of the fight list. When you log in, Postmortem says hello to your friends online and theirs answer. When one of them earns a new title, it says so in your chat. Only you see that line: nothing is posted to party, guild or whispers.
 
 When a player kills one of them outside an instance, you get a popup: who killed them, their level and class, and where. Click it for a pin on the map where they died. If you've fought the killer yourself, hover over it for your record. Your own popups come first, and none shows in combat: up to three wait their turn, and one older than two minutes is dropped.
 
-You can stop sharing your title, or your deaths, in the options. Only friends are listened to, and nothing is sent in combat.
+Friends count towards a couple of secret titles too.
+
+You can stop sharing your titles or your deaths, or hide friends' new titles from your chat, in the options. Only friends are listened to, and nothing is sent in combat.
 
 ## Install
 
@@ -84,6 +102,7 @@ World of Warcraft\_forever_\Interface\AddOns\
 - **Past fights:** click the minimap button or type `/postmortem`, then click a fight.
 - **In a fight:** press **+** for spells, and click an enemy to show only them. 0.0s in the log is when combat started.
 - **Fights, stats and friends:** the bookmarks on the right of the fight list switch between them.
+- **Your title:** hover over the banner on top of the fight list for the ladder, and click it for your stats.
 - **Move the popup:** open Edit Mode and drag the pink box marked "Postmortem: Popup". The **Jdru addons** box under the Edit Mode window hides it there if it's in the way. **Reset popup position** on the options page puts it back.
 - **The minimap button:** drag it around the edge. Pin it, or hide it, on the options page or from its right-click menu.
 - **More info:** with Jdru ClassCodex installed, clicking a spell opens that class in it.
@@ -118,7 +137,7 @@ Go to **Options > AddOns > Jdru Postmortem**, click the cog at the top of any Po
 - **Something not working?** Tick **Report all errors** at the bottom of the options page, and have BugSack on (or type `/console scriptErrors 1`). Every error the addon catches then shows, ready to copy into a report.
 - **Something else?** Type `/pm diag` and include the text in your report. It starts with your version, which the window titles show too.
 
-The last 20 fights are saved on your computer, with the enemies' names. Your stats and your record against each enemy player are kept until you clear them. Friends' titles aren't saved. When a player kills you, your friends with Postmortem are sent their name, level and class, and where you died, unless you turn that off.
+The last 20 fights are saved on your computer, with the enemies' names. Your stats and your record against each enemy player are kept until you clear them. Friends' titles aren't saved. Whether a fight had a friend with Postmortem in your group, or avenged one, is saved with the fight. When a player kills you, your friends with Postmortem are sent their name, level and class, and where you died, unless you turn that off.
 
 ## Links
 

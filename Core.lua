@@ -41,6 +41,7 @@ local DEFAULTS = {
     cluck = true, -- a chicken's cluck when you kill a player far below your level
     shareTitle = true, -- friends with Postmortem see your title (Friends.lua)
     shareDeaths = true, -- and are told when a player kills you: who, and where
+    friendTitles = true, -- a line in your chat when a friend with Postmortem earns a new title
     keep = 20, -- fights kept
     showMine = false, -- the fight window shows your attacks too
     minimap = true,

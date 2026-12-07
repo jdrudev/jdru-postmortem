@@ -293,6 +293,7 @@ local function Update(recap)
     end
     SetInterrupted(recap, live.stopped)
     SetOutcome(recap, live)
+    ns.MarkSocial(recap) -- a friend in your group, or a friend's killer killed (Friends.lua)
 end
 
 local function AddSpells(into, from)

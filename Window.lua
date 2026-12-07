@@ -766,15 +766,15 @@ local function BuildList()
     -- the pages: bookmarks down the right edge (Bookmark.lua), the open one lit
     f.page = "fights"
     f.tabs = {}
+    function f.OpenPage(page)
+        if f.page == page then return end
+        f.page = page
+        f.ShowTab()
+        f.ScrollToTop()
+        ns.RefreshWindow()
+    end
     local function Tab(i, page, icon, label, hint)
-        local b = ns.CreateBookmark(f, "RIGHT", function()
-            if f.page == page then return end
-            f.page = page
-            f.stats = page == "stats" -- the title's ladder shows only there
-            f.ShowTab()
-            f.ScrollToTop()
-            ns.RefreshWindow()
-        end)
+        local b = ns.CreateBookmark(f, "RIGHT", function() f.OpenPage(page) end)
         b:SetPoint("LEFT", f, "TOPRIGHT", 0, -70 - (i - 1) * 50)
         b.label, b.hint = label, hint
         if type(icon) == "table" then -- atlases to try, then a file
@@ -795,9 +795,7 @@ local function BuildList()
     Tab(1, "fights", ns.ADDON_ICON, "Your fights", function()
         return #ns.Fights() > 0 and Count(#ns.Fights(), "fight", "fights") .. " saved" or "None yet"
     end)
-    Tab(2, "stats", "Interface\\Icons\\INV_Scroll_03", "Your stats", function()
-        return ns.MyTitle() or "No fights yet"
-    end)
+    Tab(2, "stats", "Interface\\Icons\\INV_Scroll_03", "Your stats", "Your record, your nemesis and more")
     -- the game's Social button, else a square icon of friends
     Tab(3, "friends", { "UI-HUD-MicroMenu-SocialJournal-Up", file = "Interface\\Icons\\Achievement_GuildPerk_EverybodysFriend" },
         "Friends with Postmortem", function()
@@ -807,19 +805,8 @@ local function BuildList()
         for page, b in pairs(f.tabs) do b:SetSelected(f.page == page) end
     end
     f.ShowTab()
-    -- the title's ladder; clicks and drags go through to the window
-    local hover = CreateFrame("Frame", nil, f)
-    hover:SetPoint("TOPLEFT", f.head)
-    hover:SetPoint("BOTTOMRIGHT", f.sub)
-    hover:SetScript("OnEnter", function(self)
-        if not (f.stats and f.title) then return end
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
-        f.AddLadder(f.title)
-        GameTooltip:Show()
-    end)
-    hover:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    hover:EnableMouse(true)
-    if hover.SetMouseClickEnabled then hover:SetMouseClickEnabled(false) end
+    -- your titles, on top of every page (Titles.lua)
+    ns.AttachTitleBanner(f, function() f.OpenPage("stats") end)
     ns.AddScroll(f, LIST_H)
     f.pool = ns.CreatePool(f.content, f.contentWidth)
     return f
@@ -864,87 +851,6 @@ local function AddWho(recap)
     GameTooltip:AddLine("Click for the fight.", 0.5, 0.5, 0.5)
 end
 
--- Titles for how it's going: the first whose test passes. rank: its place on the
--- ladder, worst first; the side titles have none.
-local CHICKEN = "Certified Chicken"
-local TITLES = {
-    -- before all the others: being caught at it outweighs anything else you've done
-    { name = CHICKEN, rule = "3+ kills of players 10+ levels below you, a quarter of your kills",
-        test = function(s, kills) return (s.lowKills or 0) >= 3 and s.lowKills * 4 >= kills end },
-    { name = "Professional Victim", rank = 1, rule = "3+ deaths, and 3 or more per kill",
-        test = function(_, kills, deaths) return deaths >= 3 and deaths >= 3 * kills end },
-    { name = "Public Menace", rank = 6, rule = "3+ kills, and 3 or more per death",
-        test = function(_, kills, deaths) return kills >= 3 and kills >= 3 * deaths end },
-    { name = "Crowd Control Enthusiast", rule = "CC'd for over a third of combat",
-        test = function(s) return s.seconds > 0 and s.cc / s.seconds > 1 / 3 end },
-    { name = "Magnet for Trouble", rule = "3+ fights, outnumbered in over half",
-        test = function(s) return s.fights >= 3 and (s.outnumbered or 0) * 2 > s.fights end },
-    { name = "Slightly Dangerous", rank = 5, rule = "More kills than deaths", test = function(_, kills, deaths) return kills > deaths end },
-    { name = "Good Sport", rank = 2, rule = "More deaths than kills", test = function(_, kills, deaths) return deaths > kills end },
-    { name = "Perfectly Balanced", rank = 4, rule = "As many kills as deaths", test = function(_, kills) return kills > 0 end },
-    { name = "Just Passing Through", rank = 3, rule = "No kills, no deaths", test = function() return true end },
-}
-
-local function StatsTitle(s)
-    for _, t in ipairs(TITLES) do
-        if t.test(s, s.kills or 0, s.deaths or 0) then return t.name end
-    end
-end
-
--- Your title by your saved fights, never made-up ones; nil before your first fight
-function ns.MyTitle()
-    local s = ns.Stats(true)
-    return (s.fights or 0) > 0 and StatsTitle(s) or nil
-end
-
--- Is this one of the titles? A friend's is taken only if it is.
-function ns.IsTitle(name)
-    for _, t in ipairs(TITLES) do
-        if t.name == name then return true end
-    end
-    return false
-end
-
--- Do you hold "Certified Chicken"?
-function ns.IsChicken()
-    if not ns.db then return false end
-    local s = ns.Stats()
-    return (s.fights or 0) > 0 and StatsTitle(s) == CHICKEN
-end
-
--- The addon's icon: a chicken while you hold the title
-function ns.AddonIcon() return ns.IsChicken() and ns.CHICKEN_ICON or ns.ADDON_ICON end
-
--- The minimap button's tooltip says so too (Minimap.lua calls it)
-function ns.MinimapTooltip(tooltip)
-    if ns.IsChicken() then tooltip:AddLine("Certified Chicken: you keep killing players far below your level.", 1, 0.3, 0.3, true) end
-end
-
--- Puts the right icon on the fight list and the minimap button
-function ns.UpdateChicken()
-    local icon = ns.AddonIcon()
-    if list then list.portrait:SetTexture(icon) end
-    if ns.SetMinimapIcon then ns.SetMinimapIcon(icon) end
-    ns.CheckFriendsTitle() -- friends with Postmortem hear of a new title
-end
-
--- The tooltip on the title: best at the top, the side titles below
-local function AddLadder(mine)
-    GameTooltip:SetText("Titles")
-    local function line(t)
-        local on = t.name == mine
-        GameTooltip:AddDoubleLine(t.name, t.rule, on and 1 or 0.6, on and 0.82 or 0.6, on and 0 or 0.6, on and 1 or 0.5, on and 1 or 0.5, on and 1 or 0.5)
-    end
-    for rank = 6, 1, -1 do
-        for _, t in ipairs(TITLES) do
-            if t.rank == rank then line(t) end
-        end
-    end
-    GameTooltip:AddLine(" ")
-    for _, t in ipairs(TITLES) do
-        if not t.rank then line(t) end
-    end
-end
 -- The key with the highest count, and the count
 local function Top(counts)
     local key, n
@@ -1000,9 +906,7 @@ end
 
 local function RefreshStats()
     local s = ns.Stats()
-    list.title = (s.fights or 0) > 0 and StatsTitle(s) or nil
-    list.AddLadder = AddLadder
-    list.head:SetText(list.title or "Your stats")
+    list.head:SetText("Your stats")
     list.sub:SetText((s.fights or 0) > 0 and Plural(s.fights, "fight", "fights") or "")
     list.Fit(function()
         local y, _ = 0, nil
@@ -1019,7 +923,7 @@ local function RefreshStats()
         add("Ability_DualWield", "Record", "|cff50ff50" .. Plural(kills, "kill", "kills") .. "|r, |cffff5050" .. Plural(deaths, "death", "deaths") .. "|r")
         if (s.lowKills or 0) > 0 then
             add("Spell_Magic_PolymorphChicken", "Lowbie kills", s.lowKills .. " of " .. Plural(kills, "kill", "kills"),
-                list.title == CHICKEN and "Bawk bawk. Try someone your own level." or nil)
+                ns.IsChicken() and "Bawk bawk. Try someone your own level." or nil)
         end
         local e, _, record = ns.Nemesis()
         if e then
@@ -1060,7 +964,8 @@ local function RefreshFriends()
             _, y = list.pool.Text(y, "GameFontHighlight", "None online. Friends show here when they have Postmortem too, in-game or on Battle.net, with their titles.")
         end
         for _, f in ipairs(all) do
-            y = StatRow(y, f.class or "Achievement_GuildPerk_EverybodysFriend", "|c" .. ns.ClassHex(f.class) .. f.name .. "|r", ns.FriendTitleText(f))
+            local core, special = ns.FriendTitleText(f) -- the secret title under their name
+            y = StatRow(y, f.class or "Achievement_GuildPerk_EverybodysFriend", "|c" .. ns.ClassHex(f.class) .. f.name .. "|r", core, special)
         end
         return y + 6
     end)
@@ -1072,7 +977,7 @@ function ns.RefreshFriendsPage()
 end
 
 local function RefreshList()
-    ns.UpdateChicken() -- a new fight or a clear can change your title
+    ns.UpdateTitle() -- a new fight or a clear can change your titles (Titles.lua)
     if not (list and list:IsShown()) then return end
     local y, r, _
     if list.page == "stats" then return RefreshStats() end

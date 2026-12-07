@@ -10,29 +10,39 @@ of it is saved: who has Postmortem, and their titles, last until /reload.
 When a player kills you outside an instance, those friends are told who, their level
 and class, and where you died. Toast.lua shows it to them.
 
-Only friends are listened to, and only titles and classes the addon knows are taken.
-Nothing is sent in combat: it waits until combat ends.
+All of it goes between the addons only. A friend's new title is put in your own chat
+here, never sent to a channel.
+
+Only friends are listened to, and only classes the addon knows and titles shaped like
+title keys (Titles.lua) are taken. Nothing is sent in combat: it waits until combat ends.
 
 Messages: fields split by tabs, the kind and the format version first.
-  H 1 title class                              hello: answered with R
-  R 1 title class                              the answer, never answered
-  T 1 title class                              a new title, never answered
-  D 1 killer level class zone subzone map x y  you were killed (level "??": a skull)
-A title of "-" isn't shared; "?" means no fights yet.
+  H 2 core special class                       hello: answered with R
+  R 2 core special class                       the answer, never answered
+  T 2 core special class                       a new title, never answered
+  D 2 killer level class zone subzone map x y  you were killed (level "??": a skull)
+Titles are keys. A core of "-" isn't shared; "?" means no fights yet. special is ""
+when there's none.
+
+Friends' deaths also feed two secret titles: killing a friend's killer soon after
+marks the fight "avenged", and a fight with a friend with Postmortem in your group is
+"withFriend" (both saved with the fight).
 ]]
 
 local _, ns = ...
 local Plain, Call = ns.Plain, ns.Call
 
 local PREFIX = "JdruPM"
-local VERSION = "1"
+local VERSION = "2"
 local SEP = "\t"
 local HELLO_AT = { 5, 30 } -- seconds after login: the friends list may not be ready at the first
 local DEATH_GAP = 30       -- seconds between death alerts, so a graveyard camp doesn't flood friends
 local DEATH_FRESH = 60     -- a death the recap took longer than this to build isn't sent
 local MAX_OUTBOX = 200
+local AVENGE_TIME = 1800   -- seconds after a friend's death that killing their killer counts
 
-local known = {}   -- key -> { name, title, class }: friends who have Postmortem
+local known = {}   -- key -> { name, core, special, class }: friends who have Postmortem
+local killers = {} -- a friend's killer's name, without the realm -> time() they did it
 local greeted = {} -- key -> true: sent a hello since login
 local outbox = {}  -- { via, to, text }, oldest first
 local pumping      -- a send is booked
@@ -130,13 +140,21 @@ if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then ns.Try(C_ChatInfo.R
 ---------------------------------------------------------------------------
 -- Titles
 ---------------------------------------------------------------------------
+-- Your titles as sent: core, special
+local function TitleFields()
+    if not ns.db.shareTitle then return "-", "" end
+    local core, special = ns.MyTitles()
+    return core or "?", special or ""
+end
+
 local function TitleField()
-    if not ns.db.shareTitle then return "-" end
-    return ns.MyTitle() or "?"
+    local core, special = TitleFields()
+    return core .. SEP .. special
 end
 
 local function Hello(kind)
-    return table.concat({ kind, VERSION, TitleField(), Plain((select(2, UnitClass("player")))) or "" }, SEP)
+    local core, special = TitleFields()
+    return table.concat({ kind, VERSION, core, special, Plain((select(2, UnitClass("player")))) or "" }, SEP)
 end
 
 local function GreetAll()
@@ -187,11 +205,61 @@ function ns.FriendsWithPostmortem()
     return out
 end
 
--- A friend's title as it shows
+-- A friend's titles as they show: core, then special or nil
 function ns.FriendTitleText(f)
-    if f.title == "-" then return "|cff999999Not shared|r" end
-    if f.title == "?" then return "|cff999999No fights yet|r" end
-    return f.title
+    if f.core == "-" then return "|cff999999Not shared|r" end
+    if f.core == "?" then return "|cff999999No fights yet|r" end
+    if f.core == "chicken" then return "|cffff5050" .. ns.TitleText(f.core) .. "|r" end
+    return ns.TitleText(f.core), f.special ~= "" and ns.TitleText(f.special) or nil
+end
+
+-- A friend's new title, in your own chat. Titles this version doesn't know aren't
+-- said, and nor is a secret title lost.
+local function SayNewTitle(f, oldCore, oldSpecial)
+    if not ns.db.friendTitles then return end
+    local who = "|c" .. ns.ClassHex(f.class) .. f.name .. "|r"
+    if f.core ~= oldCore and ns.IsKnownTitle(f.core) then
+        if f.core == "chicken" then
+            ns.Print(who .. " is now a |cffff5050Certified Chicken|r.")
+        else
+            ns.Print(who .. " is now |cffffd100" .. ns.TitleText(f.core) .. "|r.")
+        end
+    end
+    if f.special ~= "" and f.special ~= oldSpecial and ns.IsKnownTitle(f.special) then
+        ns.Print(who .. " earned a secret title: |cffffd100" .. ns.TitleText(f.special) .. "|r.")
+    end
+end
+
+---------------------------------------------------------------------------
+-- Secret titles from friends: Avenger and Wingman (Titles.lua)
+---------------------------------------------------------------------------
+local function BaseName(name) return type(name) == "string" and (name:match("^([^%-]+)") or name) or nil end
+
+-- Is a friend with Postmortem in your group?
+local function FriendInGroup()
+    local n = Call(GetNumGroupMembers) or 0
+    if n == 0 or not next(known) then return false end
+    local raid = Call(IsInRaid)
+    for i = 1, n do
+        local ok, name, realm = ns.Try(UnitName, (raid and "raid" or "party") .. i)
+        local key = ok and Key(Plain(name), Plain(realm))
+        if key and known[key] then return true end
+    end
+    return false
+end
+
+-- After a fight's recap is built, and again when late details arrive (Fight.lua)
+function ns.MarkSocial(recap)
+    if recap.sample or recap.imported then return end
+    if not recap.withFriend and FriendInGroup() then recap.withFriend = true end
+    if recap.avenged then return end
+    for _, e in ipairs(recap.enemies) do
+        local at = e.killedByYou and not e.pet and killers[BaseName(e.name) or ""]
+        if at and time() - at <= AVENGE_TIME then
+            recap.avenged = true
+            return
+        end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -255,6 +323,7 @@ local function OnDeathAlert(key, p)
     local x, y, map = tonumber(p[9]), tonumber(p[10]), tonumber(p[8])
     if not (x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1) then x, y = nil, nil end
     if map and not (C_Map and C_Map.GetMapInfo and Call(C_Map.GetMapInfo, map)) then map, x, y = nil, nil, nil end
+    killers[BaseName(killer)] = time() -- kill them soon for Avenger
     ns.FriendDied({ friend = key, friendClass = known[key].class, killer = killer, level = level, class = ClassOrNil(p[5]),
         zone = Clean(p[6], 60), subzone = Clean(p[7], 60), map = map, x = x, y = y })
 end
@@ -267,10 +336,15 @@ local function OnMessage(text, key, reply)
     if p[2] ~= VERSION then return end
     local kind = p[1]
     if kind == "H" or kind == "R" or kind == "T" then
-        local title = p[3]
-        if not (title == "-" or title == "?" or ns.IsTitle(title)) then return end
-        known[key] = known[key] or { name = key }
-        known[key].title, known[key].class = title, ClassOrNil(p[4])
+        local core, special = p[3], p[4] or ""
+        if not (core == "-" or core == "?" or ns.IsTitleKey(core)) then return end
+        if not (special == "" or ns.IsTitleKey(special)) then special = "" end
+        local f = known[key]
+        local oldCore, oldSpecial = f and f.core, f and f.special
+        f = f or { name = key }
+        known[key] = f
+        f.core, f.special, f.class = core, special, ClassOrNil(p[5])
+        if kind == "T" then SayNewTitle(f, oldCore, oldSpecial) end
         if kind == "H" and Active() then
             greeted[key] = true
             Send(reply, Hello("R"))

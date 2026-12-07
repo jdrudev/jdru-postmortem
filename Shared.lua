@@ -460,11 +460,16 @@ function ns.OptionsHeader(f, description)
     return icon
 end
 
--- The "Report all errors" tick box, at the bottom of the page (ETHOS 7). Every
--- options page has it: ns.RegisterOptions adds it.
-function ns.OptionsErrors(f)
+-- The "Report all errors" tick box (ETHOS 7). Every options page has it:
+-- ns.RegisterOptions adds it. after: the line it goes under; without one it's
+-- pinned to the bottom of the page. Returns the box and the note under it.
+function ns.OptionsErrors(f, after)
     local b = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-    b:SetPoint("BOTTOMLEFT", 16, 36)
+    if after then
+        b:SetPoint("TOPLEFT", after, "BOTTOMLEFT", 0, -16)
+    else
+        b:SetPoint("BOTTOMLEFT", 16, 36)
+    end
     local label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     label:SetPoint("LEFT", b, "RIGHT", 6, 0)
     label:SetText("Report all errors")
@@ -476,11 +481,37 @@ function ns.OptionsErrors(f)
     note:SetText("For finding bugs. Shows every error this addon catches, even harmless ones, in BugSack or with /console scriptErrors 1.")
     b:SetScript("OnShow", function(self) self:SetChecked(ns.ReportingErrors()) end)
     b:SetScript("OnClick", function(self) ns.SetReportingErrors(self:GetChecked()) end)
-    return b
+    return b, note
 end
 
--- build() returns the page's frame. It runs once, at login.
+-- build() returns the page's frame. It runs once, at login. Set f.last to the
+-- page's last line: the page then scrolls when it's taller than the window, with
+-- "Report all errors" under that line. Without it, the box is pinned to the bottom.
 function ns.RegisterOptions(build) buildOptions = build end
+
+-- Puts a page in a scrolling frame and returns that. Measured each time it shows,
+-- from the page's top to the bottom of bottomOf: options text only, never secrets.
+local function ScrollingPage(page, bottomOf)
+    local outer = CreateFrame("Frame")
+    local scroll = CreateFrame("ScrollFrame", nil, outer, "ScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 0, -4)
+    scroll:SetPoint("BOTTOMRIGHT", -26, 4) -- room for the scroll bar
+    page:SetSize(1, 1)
+    scroll:SetScrollChild(page)
+    local function Fit()
+        local w = scroll:GetWidth()
+        if w and w > 1 then page:SetWidth(w) end
+        local top, bottom = page:GetTop(), bottomOf:GetBottom()
+        if top and bottom then page:SetHeight(math.max(1, top - bottom + 16)) end
+    end
+    local function FitSoon()
+        Fit()
+        C_Timer.After(0, Fit) -- once text has wrapped to the new width
+    end
+    outer:SetScript("OnShow", FitSoon)
+    scroll:HookScript("OnSizeChanged", FitSoon) -- hooked: the template has its own
+    return outer
+end
 
 function ns.OpenOptions()
     if not category then return end
@@ -549,8 +580,14 @@ optionsEvents:SetScript("OnEvent", function(self)
     self:UnregisterAllEvents()
     if not buildOptions then return end
     local ok = ns.SafeCall(function()
-        local panel = buildOptions()
-        ns.OptionsErrors(panel)
+        local page, panel = buildOptions(), nil
+        if page.last then
+            local _, note = ns.OptionsErrors(page, page.last)
+            panel = ScrollingPage(page, note)
+        else
+            ns.OptionsErrors(page)
+            panel = page
+        end
         panel.name = ns.TITLE
         if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
             category = Settings.RegisterCanvasLayoutCategory(panel, ns.TITLE)

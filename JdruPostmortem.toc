@@ -18,6 +18,7 @@ Casts.lua
 Control.lua
 Enemies.lua
 Fight.lua
+Titles.lua
 Widgets.lua
 Toast.lua
 Minimap.lua
