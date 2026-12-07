@@ -3,6 +3,9 @@
 The popup after a fight. Left-click opens the fight, right-click dismisses it.
 It looks like the game's tooltips, with the enemy's class colour on its edge,
 and it's moved in Edit Mode, like the game's own frames.
+
+It also says when a friend died to a player (Friends.lua). Those wait their turn:
+your own popups come first, and none shows in combat.
 ]]
 
 local _, ns = ...
@@ -10,6 +13,7 @@ local _, ns = ...
 local SECONDS = 15
 local toast
 local editing -- Edit Mode is open: the popup shows as a placeholder to drag
+local NextFriend -- shows the next friend's death if the popup is free (below)
 
 -- The enemy the fight is about: your killer, else who you killed, else the biggest hitter
 function ns.MainEnemy(recap)
@@ -146,9 +150,17 @@ local function Build()
         self:StartMoving()
     end)
     f:SetScript("OnDragStop", StopDrag)
-    f:SetScript("OnHide", StopDrag)
+    f:SetScript("OnHide", function(self)
+        StopDrag(self)
+        C_Timer.After(0, NextFriend) -- the popup is free: a friend's death may be waiting
+    end)
     f:SetScript("OnClick", function(self, button)
         if editing then return end
+        if button == "LeftButton" and self.friend then
+            local a = self.friend
+            self:Hide()
+            return ns.FriendOnMap(a)
+        end
         if button == "LeftButton" and self.action then
             self:Hide()
             return self.action()
@@ -165,6 +177,7 @@ local function Build()
             GameTooltip:AddLine("Drag to move the popup. The options page can put it back.", 1, 1, 1, true)
             return GameTooltip:Show()
         end
+        if self.friend then return ns.FriendTooltip(self, self.friend) end
         if not self.recap then return end
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText(ns.TITLE)
@@ -200,11 +213,8 @@ local function Fill(recap)
     toast.text:SetText(table.concat(bits, "  |  "))
 end
 
-function ns.ShowToast(recap, quiet)
-    if editing then return end -- the fight is in the list
-    Get()
-    toast.recap, toast.action, toast.meterState = recap, nil, nil
-    Fill(recap)
+-- Shows the popup with a sound, and hides it after a while unless the mouse is on it
+local function ShowAndFade(quiet)
     toast:Show()
     if not quiet and ns.db.sound and SOUNDKIT and SOUNDKIT.UI_TOAST_GENERIC then ns.Try(PlaySound, SOUNDKIT.UI_TOAST_GENERIC) end
     local shownAt = GetTime()
@@ -217,11 +227,20 @@ function ns.ShowToast(recap, quiet)
     C_Timer.After(SECONDS, fade)
 end
 
+-- Your own popups replace a friend's death on show: it isn't put back
+function ns.ShowToast(recap, quiet)
+    if editing then return end -- the fight is in the list
+    Get()
+    toast.recap, toast.action, toast.meterState, toast.friend = recap, nil, nil, nil
+    Fill(recap)
+    ShowAndFade(quiet)
+end
+
 -- After a fight with an enemy player that couldn't be recorded. It stays until dealt with.
 function ns.ShowMeterToast(state)
     if editing then return end
     Get()
-    toast.recap, toast.shownAt, toast.meterState = nil, nil, state
+    toast.recap, toast.shownAt, toast.meterState, toast.friend = nil, nil, state, nil
     toast.icon:SetTexCoord(0, 1, 0, 1)
     toast.icon:SetTexture("Interface\\Icons\\INV_Misc_PocketWatch_01")
     Tint(1, 0.31, 0.31)
@@ -246,26 +265,126 @@ function ns.HoldToast()
         held = { recap = toast.recap }
     elseif toast.meterState then -- "Fight not recorded": it stays until dealt with
         held = { meter = toast.meterState }
+    elseif toast.friend then -- a friend's death: back after combat if it's still fresh
+        held = { friend = toast.friend }
     else
         return
     end
     toast:Hide()
 end
 
+-- A few seconds after combat (Fight.lua). Then any friend's death that waited.
 function ns.ReturnToast()
     local h = held
     held = nil
-    if not h or editing or toast:IsShown() then return end
-    if h.recap then
-        ns.ShowToast(h.recap, true)
-    else
-        ns.ShowMeterToast(h.meter)
+    if h and not editing and not toast:IsShown() then
+        if h.recap then
+            ns.ShowToast(h.recap, true)
+        elseif h.meter then
+            ns.ShowMeterToast(h.meter)
+        else
+            table.insert(ns.friendQueue, 1, h.friend)
+        end
     end
+    NextFriend()
 end
 
 -- Late details (a death, the killing blow) can change the wording
 function ns.RefreshToast(recap)
     if toast and toast:IsShown() and toast.recap == recap then Fill(recap) end
+end
+
+---------------------------------------------------------------------------
+-- A friend died to a player. One at a time, oldest first, when the popup is free
+-- and you're out of combat. A friend's newer death replaces their older one waiting.
+---------------------------------------------------------------------------
+local FRIEND_QUEUE = 3   -- waiting at most: a fourth pushes the oldest out
+local FRIEND_STALE = 120 -- seconds: older than this when its turn comes, it's dropped
+ns.friendQueue = {}
+
+-- "Booty Bay, Stranglethorn Vale (27, 77)"
+local function Where(a)
+    local where = a.zone ~= "" and a.zone or "somewhere"
+    if a.subzone ~= "" and a.subzone ~= a.zone then where = a.subzone .. ", " .. where end
+    if a.x then where = where .. string.format(" (%d, %d)", math.floor(a.x * 100 + 0.5), math.floor(a.y * 100 + 0.5)) end
+    return where
+end
+
+local function Level(a) return "Level " .. a.level .. " " .. ns.ClassName(a.class) end
+
+local function ShowFriend(a)
+    Get()
+    toast.recap, toast.action, toast.meterState, toast.friend = nil, nil, nil, a
+    ns.SetClassIcon(toast.icon, a.class)
+    Tint(ns.ClassColor(a.class))
+    toast.chicken:Hide()
+    toast.title:SetText("|c" .. ns.ClassHex(a.friendClass) .. a.friend .. "|r |cffff5050was killed by|r |c" .. ns.ClassHex(a.class) .. a.killer .. "|r")
+    toast.text:SetText(Level(a) .. "  |  " .. Where(a))
+    ShowAndFade()
+end
+
+NextFriend = function()
+    if editing or held or UnitAffectingCombat("player") or (toast and toast:IsShown()) then return end
+    local q = ns.friendQueue
+    while q[1] do
+        local a = table.remove(q, 1)
+        if GetTime() - a.at <= FRIEND_STALE then return ShowFriend(a) end
+    end
+end
+
+-- From Friends.lua: a.friend died to a.killer (a.level, a.class) at a.zone, a.subzone,
+-- and a.map, a.x, a.y if the game gave them
+function ns.FriendDied(a)
+    a.at = GetTime()
+    if not ns.db.toast then -- popups are off: a line in chat instead
+        return ns.Print(a.friend .. " was killed by " .. a.killer .. " (" .. Level(a) .. ") in " .. Where(a) .. ".")
+    end
+    local q = ns.friendQueue
+    for i = #q, 1, -1 do
+        if q[i].friend == a.friend then table.remove(q, i) end
+    end
+    q[#q + 1] = a
+    while #q > FRIEND_QUEUE do table.remove(q, 1) end
+    NextFriend()
+end
+
+-- Left-click: a pin on the map where they died, or the map of that zone
+function ns.FriendOnMap(a)
+    if not a.map or InCombatLockdown() then return end
+    if a.x and C_Map and C_Map.CanSetUserWaypointOnMap and C_Map.SetUserWaypoint and UiMapPoint
+        and ns.Call(C_Map.CanSetUserWaypointOnMap, a.map) then
+        ns.Try(function()
+            C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(a.map, a.x, a.y))
+            if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+        end)
+    end
+    if OpenWorldMap then ns.Try(OpenWorldMap, a.map) end
+end
+
+-- The killer as an enemy from your own fights, or nil if you've never met
+local function MetBefore(name)
+    for _, recap in ipairs(ns.db.recaps) do
+        for _, e in ipairs(recap.enemies) do
+            if not e.pet and e.name == name and e.guid then return e end
+        end
+    end
+    for guid, r in pairs(ns.db.rivals) do
+        if r.name == name then return { guid = guid, name = r.name, class = r.class } end
+    end
+end
+
+function ns.FriendTooltip(owner, a)
+    GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
+    GameTooltip:SetText(ns.TITLE)
+    local e = MetBefore(a.killer)
+    local title, _, record = e and ns.Rival(e)
+    if title then
+        ns.AddRivalLines(title, record)
+    elseif e then
+        GameTooltip:AddLine("You've fought " .. a.killer .. " once.", 1, 1, 1, true)
+    end
+    GameTooltip:AddLine(a.map and "Click to see where on the map. Right-click to dismiss." or "Right-click to dismiss.", 1, 1, 1, true)
+    GameTooltip:Show()
 end
 
 ---------------------------------------------------------------------------
@@ -275,7 +394,8 @@ local function SetEditing(on)
     editing = on
     Get()
     if on then
-        toast.recap, toast.action, toast.shownAt, toast.meterState = nil, nil, nil, nil
+        if toast.friend and toast:IsShown() then table.insert(ns.friendQueue, 1, toast.friend) end -- after Edit Mode
+        toast.recap, toast.action, toast.shownAt, toast.meterState, toast.friend = nil, nil, nil, nil, nil
         toast.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
         toast.icon:SetTexture(ns.ADDON_ICON)
         Tint(unpack(ns.THEME.copper))
@@ -384,4 +504,11 @@ function ns.Test(chicken)
     end
     ns.ShowToast(ns.samples[1])
     ns.RefreshWindow()
+end
+
+-- A made-up friend dying where you stand. It waits its turn like a real one.
+function ns.TestFriend()
+    local a = ns.WhereAmI()
+    a.friend, a.friendClass, a.killer, a.level, a.class = "Bobsled", "PALADIN", "Stabitha Postmort", 60, "ROGUE"
+    ns.FriendDied(a)
 end

@@ -2,6 +2,7 @@
 
 ## 0.3.0 (beta)
 
+- **Friends:** friends who have Postmortem show at the bottom of your stats with their titles. When a player kills one of them outside an instance, a popup says who, their level and class, and where; click it for a map pin. Both can be turned off in the options. `/pm test friend` shows one.
 - **Share a fight:** **Export** in a fight copies it as text. A friend pastes it into **Import** in their fight list, or `/pm import`, and it opens in its own window. Imported fights aren't saved.
 - **The popup moves in Edit Mode**, like the game's own frames, and no longer drags about at other times. `/pm move` and pinning the popup are gone; **Reset popup position** is on the options page.
 - **The popup's new look:** the game's tooltip frame, with a glow and an edge in the enemy's class colour.

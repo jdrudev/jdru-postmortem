@@ -866,6 +866,20 @@ local function StatsTitle(s)
     end
 end
 
+-- Your title by your saved fights, never made-up ones; nil before your first fight
+function ns.MyTitle()
+    local s = ns.Stats(true)
+    return (s.fights or 0) > 0 and StatsTitle(s) or nil
+end
+
+-- Is this one of the titles? A friend's is taken only if it is.
+function ns.IsTitle(name)
+    for _, t in ipairs(TITLES) do
+        if t.name == name then return true end
+    end
+    return false
+end
+
 -- Do you hold "Certified Chicken"?
 function ns.IsChicken()
     if not ns.db then return false end
@@ -886,6 +900,7 @@ function ns.UpdateChicken()
     local icon = ns.AddonIcon()
     if list then list.portrait:SetTexture(icon) end
     if ns.SetMinimapIcon then ns.SetMinimapIcon(icon) end
+    ns.CheckFriendsTitle() -- friends with Postmortem hear of a new title
 end
 
 -- The tooltip on the title: best at the top, the side titles below
@@ -936,11 +951,6 @@ local function RefreshStats()
         local y, r, _ = 0, nil, nil
         list.pool.Reset()
         list.pool.SetWidth(list.contentWidth)
-        if not s.fights then
-            _, y = list.pool.Text(y, "GameFontHighlight", "No stats yet. Go and fight someone.")
-            return y + 6
-        end
-        y = SampleNote(y)
         -- icon: a spell ID, a name, or a class. joke: shown if it's earned.
         local function add(icon, label, value, joke)
             r, y = list.pool.Row(y)
@@ -969,6 +979,23 @@ local function RefreshStats()
             local c = ns.THEME.copper
             ns.TintRow(r, c[1], c[2], c[3], 0.15)
         end
+        -- friends online who have Postmortem, and their titles (Friends.lua)
+        local function friends()
+            _, y = list.pool.Text(y + 6, "GameFontNormal", "Friends with Postmortem")
+            local all = ns.FriendsWithPostmortem()
+            if #all == 0 then
+                _, y = list.pool.Text(y, "GameFontDisableSmall", "None online. Friends who have Postmortem show here with their titles.")
+            end
+            for _, f in ipairs(all) do
+                add(f.class or "Achievement_GuildPerk_EverybodysFriend", "|c" .. ns.ClassHex(f.class) .. f.name .. "|r", ns.FriendTitleText(f))
+            end
+            return y + 6
+        end
+        if not s.fights then
+            _, y = list.pool.Text(y, "GameFontHighlight", "No stats yet. Go and fight someone.")
+            return friends()
+        end
+        y = SampleNote(y)
         local function Spell(x) return (x.id and ns.SpellName(x.id) or x.name or "?") .. ", " .. ns.Num(x.amount) end
         local kills, deaths = s.kills or 0, s.deaths or 0
         add("Ability_DualWield", "Record", "|cff50ff50" .. Plural(kills, "kill", "kills") .. "|r, |cffff5050" .. Plural(deaths, "death", "deaths") .. "|r")
@@ -998,8 +1025,13 @@ local function RefreshStats()
         add("Ability_MeleeDamage", "Damage", ns.Num(s.taken or 0) .. " taken, " .. ns.Num(s.dealt or 0) .. " dealt")
         local zone, z = Top(s.zones)
         if zone then add("INV_Misc_Map_01", "Danger zone", zone .. ", " .. Plural(z, "death", "deaths"), z >= 3 and "Maybe take the long way round." or nil) end
-        return y + 6
+        return friends()
     end)
+end
+
+-- A friend's title arrived: redraw the stats if they're on show
+function ns.RefreshStatsPage()
+    if list and list:IsShown() and list.stats then RefreshStats() end
 end
 
 local function RefreshList()

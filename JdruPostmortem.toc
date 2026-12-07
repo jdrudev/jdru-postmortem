@@ -22,5 +22,6 @@ Widgets.lua
 Toast.lua
 Minimap.lua
 Window.lua
+Friends.lua
 Export.lua
 Options.lua

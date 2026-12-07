@@ -123,9 +123,11 @@ end
 -- The fights to list: the made-up ones while they're up, else those saved
 function ns.Fights() return ns.samples or ns.db.recaps end
 
-function ns.Stats()
-    local s = not ns.samples and ns.db.stats and CopyTable(ns.db.stats) or {}
-    for _, recap in ipairs(ns.Fights()) do AddStats(s, recap) end
+-- real: your saved fights even while made-up ones are showing (the title friends see)
+function ns.Stats(real)
+    local sample = ns.samples and not real
+    local s = not sample and ns.db.stats and CopyTable(ns.db.stats) or {}
+    for _, recap in ipairs(sample and ns.samples or ns.db.recaps) do AddStats(s, recap) end
     return s
 end
 
@@ -412,11 +414,13 @@ local function Finish(f, data)
     Update(recap)
     ns.RefreshWindow()
     if ns.db.toast then ns.ShowToast(recap) end
+    ns.TellFriends(recap) -- if a player killed you (Friends.lua)
     ns.RequestGear(recap)
     C_Timer.After(SETTLE, function()
         Update(recap)
         ns.RefreshToast(recap)
         ns.RefreshWindow(recap)
+        ns.TellFriends(recap) -- the killer may only be known now
     end)
 end
 

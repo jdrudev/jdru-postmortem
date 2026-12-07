@@ -58,6 +58,14 @@ Keep killing players 10 or more levels below you and you become a **Certified Ch
 
 <p align="center"><img src="assets/stats.png" alt="The stats page" width="444"></p>
 
+### Friends
+
+Friends who have Postmortem too, in-game or on Battle.net, show at the bottom of your stats with their titles. When you log in, Postmortem says hello to your friends online and theirs answer.
+
+When a player kills one of them outside an instance, you get a popup: who killed them, their level and class, and where. Click it for a pin on the map where they died. If you've fought the killer yourself, hover over it for your record. Your own popups come first, and none shows in combat: up to three wait their turn, and one older than two minutes is dropped.
+
+You can stop sharing your title, or your deaths, in the options. Only friends are listened to, and nothing is sent in combat.
+
 ## Install
 
 Get it from [CurseForge](https://www.curseforge.com/wow/addons/jdru-postmortem).
@@ -91,6 +99,7 @@ Go to **Options > AddOns > Jdru Postmortem**, click the cog at the top of any Po
 | `/postmortem` | Opens or closes your fights (`/pm` for short) |
 | `/pm test` | Shows a made-up fight |
 | `/pm test chicken` | Made-up fights that earn the Certified Chicken title. Your saved fights aren't touched |
+| `/pm test friend` | Shows a made-up friend dying where you stand |
 | `/pm toast on`, `/pm toast off` | Turns the popup on or off |
 | `/pm export` | Copies the open fight, or the last one, as JSON |
 | `/pm import` | Shows a fight someone shared with you. It isn't saved |
@@ -109,7 +118,7 @@ Go to **Options > AddOns > Jdru Postmortem**, click the cog at the top of any Po
 - **Something not working?** Tick **Report all errors** at the bottom of the options page, and have BugSack on (or type `/console scriptErrors 1`). Every error the addon catches then shows, ready to copy into a report.
 - **Something else?** Type `/pm diag` and include the text in your report. It starts with your version, which the window titles show too.
 
-The last 20 fights are saved on your computer, with the enemies' names. Your stats and your record against each enemy player are kept until you clear them.
+The last 20 fights are saved on your computer, with the enemies' names. Your stats and your record against each enemy player are kept until you clear them. Friends' titles aren't saved. When a player kills you, your friends with Postmortem are sent their name, level and class, and where you died, unless you turn that off.
 
 ## Links
 

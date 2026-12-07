@@ -39,6 +39,8 @@ local DEFAULTS = {
     toast = true,
     sound = true,
     cluck = true, -- a chicken's cluck when you kill a player far below your level
+    shareTitle = true, -- friends with Postmortem see your title (Friends.lua)
+    shareDeaths = true, -- and are told when a player kills you: who, and where
     keep = 20, -- fights kept
     showMine = false, -- the fight window shows your attacks too
     minimap = true,
@@ -189,6 +191,7 @@ ns.COMMANDS = {
     { "/postmortem", "Opens or closes your fights (/pm for short)" },
     { "/pm test", "Shows a made-up fight" },
     { "/pm test chicken", "Made-up fights that earn the Certified Chicken title. Your saved fights aren't touched" },
+    { "/pm test friend", "Shows a made-up friend dying where you stand" },
     { "/pm toast on, /pm toast off", "Turns the popup on or off" },
     { "/pm export", "Copies the open fight, or the last one, as JSON" },
     { "/pm import", "Shows a fight someone shared with you. It isn't saved" },
@@ -204,6 +207,8 @@ SlashCmdList.JDRUPOSTMORTEM = function(msg)
     local cmd, rest = strtrim(msg or ""):lower():match("^(%S*)%s*(.-)$")
     if cmd == "" then
         ns.Toggle()
+    elseif cmd == "test" and rest == "friend" then
+        ns.TestFriend()
     elseif cmd == "test" then
         ns.Test(rest == "chicken")
     elseif cmd == "toast" then
