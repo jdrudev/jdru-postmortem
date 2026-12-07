@@ -1065,6 +1065,19 @@ local function RefreshList()
             end
             y = y + 6
         end
+        list.plates = list.plates or ns.CreateButton(list.content, "Turn on", 80, ns.NameplatesButton)
+        list.plates:SetFrameLevel(list.content:GetFrameLevel() + 5)
+        list.plates:Hide()
+        if state == "on" and ns.NameplatesOff() then
+            local note
+            note, y = list.pool.Text(y, "GameFontNormal", "|cffff9900Enemy nameplates are off, so most enemy casts are missed.|r")
+            note.name:SetWidth(list.contentWidth - 100)
+            ns.TintRow(note, 1, 0.6, 0, 0.25)
+            list.plates:ClearAllPoints()
+            list.plates:SetPoint("RIGHT", note, "RIGHT", -4, 0)
+            list.plates:Show()
+            y = y + 6
+        end
         y = SampleNote(y)
         for _, recap in ipairs(ns.Fights()) do add(recap) end
         if #ns.Fights() == 0 then

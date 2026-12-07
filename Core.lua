@@ -198,6 +198,7 @@ ns.COMMANDS = {
     { "/pm import", "Shows a fight someone shared with you. It isn't saved" },
     { "/pm clear", "Removes all saved fights, rivals and stats" },
     { "/pm meter", "Turns the game's damage meter on, which Postmortem needs" },
+    { "/pm nameplates", "Turns enemy nameplates on, so more enemy casts are seen" },
     { "/pm diag", "What the game lets the addon see, for bug reports" },
     { "/pm options", "Opens the options panel" },
 }
@@ -232,6 +233,8 @@ SlashCmdList.JDRUPOSTMORTEM = function(msg)
         ns.Print("all saved fights, rivals, stats and diagnostics removed.")
     elseif cmd == "meter" then
         ns.MeterButton()
+    elseif cmd == "nameplates" then
+        ns.NameplatesButton()
     elseif cmd == "options" then
         ns.OpenOptions()
     else

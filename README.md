@@ -124,6 +124,7 @@ Go to **Options > AddOns > Jdru Postmortem**, click the cog at the top of any Po
 | `/pm import` | Shows a fight someone shared with you. It isn't saved |
 | `/pm clear` | Removes all saved fights, rivals and stats |
 | `/pm meter` | Turns the game's damage meter on, which Postmortem needs |
+| `/pm nameplates` | Turns enemy nameplates on, so more enemy casts are seen |
 | `/pm diag` | What the game lets the addon see, for bug reports |
 | `/pm options` | Opens the options panel |
 
@@ -132,7 +133,7 @@ Go to **Options > AddOns > Jdru Postmortem**, click the cog at the top of any Po
 - **"Fight not recorded" or no fights appear.** Postmortem reads the game's damage meter. Click **Turn on** in your fights, or type `/pm meter`. If the game won't allow it, turn it on in the game's options.
 - **Old fights say "Hidden spell".** The game hides enemy spells, so they can be shown but not saved. After a `/reload` only the time and the caster are left.
 - **An instant spell is missing.** The game only tells addons about enemy casts with a cast time. Some instant ones show as a debuff, a buff or a hit.
-- **A cast is missing.** Casts only show for your target, your focus and enemies with a nameplate. With enemy nameplates off, a fight and the options page say so, with a button to turn them on.
+- **A cast is missing.** Casts only show for your target, your focus and enemies with a nameplate. With enemy nameplates off, your fights, each fight and the options page say so, with a button to turn them on (or type `/pm nameplates`).
 - **A bubble or other defensive is missing.** In combat the game hides enemy buffs from addons. The fight says when that happened. Immune hits on a paladin or mage are marked as a likely bubble or Ice Block.
 - **Something not working?** Tick **Report all errors** at the bottom of the options page, and have BugSack on (or type `/console scriptErrors 1`). Every error the addon catches then shows, ready to copy into a report.
 - **Something else?** Type `/pm diag` and include the text in your report. It starts with your version, which the window titles show too.
