@@ -84,7 +84,7 @@ World of Warcraft\_forever_\Interface\AddOns\
 - **Past fights:** click the minimap button or type `/postmortem`, then click a fight.
 - **In a fight:** press **+** for spells, and click an enemy to show only them. 0.0s in the log is when combat started.
 - **Fights, stats and friends:** the bookmarks on the right of the fight list switch between them.
-- **Move the popup:** open Edit Mode and drag it. **Reset popup position** on the options page puts it back.
+- **Move the popup:** open Edit Mode and drag the pink box marked "Postmortem: Popup". The **Jdru addons** box under the Edit Mode window hides it there if it's in the way. **Reset popup position** on the options page puts it back.
 - **The minimap button:** drag it around the edge. Pin it, or hide it, on the options page or from its right-click menu.
 - **More info:** with Jdru ClassCodex installed, clicking a spell opens that class in it.
 

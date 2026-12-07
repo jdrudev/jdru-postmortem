@@ -52,40 +52,11 @@ local function Place()
     end
 end
 
-local function StopDrag(self)
-    if not self.dragging then return end
-    self.dragging = nil
-    self:StopMovingOrSizing()
+-- After a drag in Edit Mode (ns.EditModeMover in Shared.lua)
+local function SavePos(self)
     local x, y = self:GetCenter()
     if x and y then ns.db.toastPos = { x = x, y = y } end
     Place()
-end
-
--- The blue box Edit Mode draws round the game's own frames (as in Jdru Campsite).
--- Blizzard's layout when the game has it, else a plain blue edge.
-local function Selection(frame)
-    local made, sel = ns.Try(CreateFrame, "Frame", nil, frame, "NineSliceCodeTemplate")
-    if not made then sel = CreateFrame("Frame", nil, frame) end
-    sel:SetPoint("TOPLEFT", -6, 6)
-    sel:SetPoint("BOTTOMRIGHT", 6, -6)
-    sel:SetFrameLevel(frame:GetFrameLevel() + 5)
-    sel:EnableMouse(false)
-    local ok = NineSliceUtil and EditModeSystemSelectionLayout
-        and ns.Try(NineSliceUtil.ApplyLayout, sel, EditModeSystemSelectionLayout, "editmode-actionbar-highlight")
-    if not ok then
-        local function Edge(a1, a2, w, h)
-            local t = sel:CreateTexture(nil, "OVERLAY")
-            t:SetColorTexture(0.25, 0.6, 1, 0.9)
-            t:SetPoint(a1); t:SetPoint(a2)
-            if w then t:SetWidth(w) else t:SetHeight(h) end
-        end
-        Edge("TOPLEFT", "TOPRIGHT", nil, 2)
-        Edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 2)
-        Edge("TOPLEFT", "BOTTOMLEFT", 2)
-        Edge("TOPRIGHT", "BOTTOMRIGHT", 2)
-    end
-    sel:Hide()
-    return sel
 end
 
 -- The edge and the glow behind the icon in one colour: the enemy's class, or red
@@ -111,11 +82,9 @@ local function Build()
     end
     f:SetSize(300, 54)
     f:SetFrameStrata("DIALOG")
-    f:SetMovable(true)
     f:SetClampedToScreen(true)
     f:SetDontSavePosition(true) -- saved in JdruPostmortemDB instead
     f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    f:RegisterForDrag("LeftButton")
     -- a glow from the left, behind the icon
     f.glow = f:CreateTexture(nil, "BORDER")
     f.glow:SetPoint("TOPLEFT", 4, -4)
@@ -141,17 +110,7 @@ local function Build()
     f.text:SetWidth(234)
     f.text:SetJustifyH("LEFT")
     f.text:SetWordWrap(false)
-    f.selection = Selection(f)
-    -- it moves only while Edit Mode is open
-    f:SetScript("OnDragStart", function(self)
-        if not editing then return end
-        self.dragging = true
-        GameTooltip:Hide()
-        self:StartMoving()
-    end)
-    f:SetScript("OnDragStop", StopDrag)
-    f:SetScript("OnHide", function(self)
-        StopDrag(self)
+    f:SetScript("OnHide", function()
         C_Timer.After(0, NextFriend) -- the popup is free: a friend's death may be waiting
     end)
     f:SetScript("OnClick", function(self, button)
@@ -194,10 +153,15 @@ local function Build()
     return f
 end
 
+local SetEditing -- below
+
 local function Get()
     if not toast then
         toast = Build()
         Place()
+        -- it moves only while Edit Mode is open, in the Jdru pink box
+        ns.EditModeMover(toast, { part = "Popup", onMoved = SavePos,
+            onEnter = function() SetEditing(true) end, onExit = function() SetEditing(false) end })
     end
     return toast
 end
@@ -390,9 +354,9 @@ end
 ---------------------------------------------------------------------------
 -- Moving it: in Edit Mode, like the game's own frames
 ---------------------------------------------------------------------------
-local function SetEditing(on)
+-- The popup as a placeholder to drag: the pink box names it
+SetEditing = function(on)
     editing = on
-    Get()
     if on then
         if toast.friend and toast:IsShown() then table.insert(ns.friendQueue, 1, toast.friend) end -- after Edit Mode
         toast.recap, toast.action, toast.shownAt, toast.meterState, toast.friend = nil, nil, nil, nil, nil
@@ -400,22 +364,21 @@ local function SetEditing(on)
         toast.icon:SetTexture(ns.ADDON_ICON)
         Tint(unpack(ns.THEME.copper))
         toast.chicken:Hide()
-        toast.title:SetText(ns.TITLE)
-        toast.text:SetText("The popup after a fight. Drag to move it.")
-        toast.selection:Show()
+        toast.title:SetText("")
+        toast.text:SetText("")
         toast:Show()
     else
-        StopDrag(toast)
-        toast.selection:Hide()
         toast:Hide()
     end
 end
 
-if EventRegistry and EventRegistry.RegisterCallback then
-    local owner = {}
-    EventRegistry:RegisterCallback("EditMode.Enter", function() ns.SafeCall(SetEditing, true) end, owner)
-    EventRegistry:RegisterCallback("EditMode.Exit", function() ns.SafeCall(SetEditing, false) end, owner)
-end
+-- Made at login, so it's there to place when Edit Mode opens
+local loginEvents = CreateFrame("Frame")
+ns.RegisterEvents(loginEvents, "PLAYER_LOGIN")
+loginEvents:SetScript("OnEvent", function(self)
+    self:UnregisterAllEvents()
+    ns.SafeCall(Get)
+end)
 
 -- Back to where it starts, below the top of the screen
 function ns.ResetToast()

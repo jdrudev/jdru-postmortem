@@ -168,6 +168,228 @@ combatEvents:SetScript("OnEvent", function(_, event)
 end)
 
 ---------------------------------------------------------------------------
+-- Edit Mode. A frame the player places is moved while the game's Edit Mode is
+-- open, in a pink box with "Addon: Part" through the middle: the game's own boxes
+-- are blue (yellow when picked), so ours stand out as an addon's. Dragging works
+-- only then; the addon saves where it was put.
+--
+-- A "Jdru addons" panel under the Edit Mode window has a tick box per Jdru addon
+-- with such frames, to show or hide them there. It's our own frame anchored under
+-- Blizzard's, never put inside it: addon frames in Edit Mode's own lists can taint
+-- it. Every Jdru addon shares the panel through the global JdruEditMode; the
+-- newest copy of this file builds it.
+---------------------------------------------------------------------------
+local EDIT_PANEL_VERSION = 1
+local PINK = { 1, 0.4, 0.75 }
+local SHORT_TITLE = (ns.TITLE:gsub("^Jdru ", ""))
+
+local editMovers = {}   -- this addon's: { frame, opts, box, active, moving }
+local editOpen = false  -- the game's Edit Mode is open
+
+-- Whether this addon's frames show in Edit Mode: the panel's tick box, saved
+local function EditShown()
+    local saved = _G[SAVED]
+    return not (type(saved) == "table" and saved.editModeHidden)
+end
+
+-- The box: Blizzard's Edit Mode art turned pink, else a plain pink edge
+local function EditBox(frame, text)
+    local made, box = ns.Try(CreateFrame, "Frame", nil, frame, "NineSliceCodeTemplate")
+    if not made then box = CreateFrame("Frame", nil, frame) end
+    box:SetPoint("TOPLEFT", -6, 6)
+    box:SetPoint("BOTTOMRIGHT", 6, -6)
+    box:SetFrameLevel(frame:GetFrameLevel() + 5)
+    box:EnableMouse(false)
+    local ok = false
+    if NineSliceUtil and EditModeSystemSelectionLayout then
+        -- the yellow "picked" art tints best; the blue one if it's missing
+        for _, kit in ipairs({ "editmode-actionbar-selected", "editmode-actionbar-highlight" }) do
+            if not ok and ns.Try(NineSliceUtil.ApplyLayout, box, EditModeSystemSelectionLayout, kit) then
+                local corner = box.TopLeftCorner
+                ok = corner ~= nil and corner.GetAtlas ~= nil and corner:GetAtlas() ~= nil
+            end
+        end
+    end
+    if ok then
+        for _, r in ipairs({ box:GetRegions() }) do
+            if r.SetVertexColor and r.GetObjectType and r:GetObjectType() == "Texture" then
+                r:SetDesaturated(true)
+                r:SetVertexColor(PINK[1], PINK[2], PINK[3])
+            end
+        end
+    else
+        local function Edge(a1, a2, w, h)
+            local t = box:CreateTexture(nil, "OVERLAY")
+            t:SetColorTexture(PINK[1], PINK[2], PINK[3], 0.9)
+            t:SetPoint(a1); t:SetPoint(a2)
+            if w then t:SetWidth(w) else t:SetHeight(h) end
+        end
+        Edge("TOPLEFT", "TOPRIGHT", nil, 2)
+        Edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 2)
+        Edge("TOPLEFT", "BOTTOMLEFT", 2)
+        Edge("TOPRIGHT", "BOTTOMRIGHT", 2)
+    end
+    -- the name through the middle, on a dark band so it reads over any art
+    local label = box:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    label:SetPoint("CENTER")
+    label:SetText(text)
+    local band = box:CreateTexture(nil, "ARTWORK")
+    band:SetColorTexture(0, 0, 0, 0.65)
+    band:SetPoint("TOPLEFT", label, "TOPLEFT", -6, 3)
+    band:SetPoint("BOTTOMRIGHT", label, "BOTTOMRIGHT", 6, -3)
+    box:Hide()
+    return box
+end
+
+local function StopMove(m)
+    if not m.moving then return end
+    m.moving = nil
+    m.frame:StopMovingOrSizing()
+    if m.opts.onMoved then ns.SafeCall(m.opts.onMoved, m.frame) end
+end
+
+local function SetActive(m, on)
+    if m.active == on then return end
+    m.active = on
+    if not on then StopMove(m) end
+    m.box:SetShown(on)
+    local fn = on and m.opts.onEnter or m.opts.onExit
+    if fn then ns.SafeCall(fn, m.frame) end
+end
+
+local function UpdateMovers()
+    local on = editOpen and EditShown()
+    for _, m in ipairs(editMovers) do SetActive(m, on) end
+end
+
+-- The shared table: every Jdru addon's entry, and the newest panel code
+local registry = _G.JdruEditMode
+if type(registry) ~= "table" then
+    registry = {}
+    _G.JdruEditMode = registry
+end
+registry.addons = registry.addons or {}
+
+local panel
+
+local function PanelCheck(i)
+    local b = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+    b:SetSize(26, 26)
+    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    b.label:SetPoint("LEFT", b, "RIGHT", 4, 0)
+    b:SetScript("OnClick", function(self) ns.SafeCall(self.entry.SetShown, self:GetChecked() and true or false) end)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.entry.title)
+        GameTooltip:AddLine("Show its frames in Edit Mode, to move them.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    panel.checks[i] = b
+    return b
+end
+
+local function PanelShow()
+    local host = EditModeManagerFrame
+    if not host then return end
+    if not panel then
+        panel = CreateFrame("Frame", "JdruEditModePanel", UIParent)
+        panel:SetClampedToScreen(true)
+        panel:EnableMouse(true)
+        local made = ns.Try(CreateFrame, "Frame", nil, panel, "DialogBorderTemplate")
+        if not made then
+            local bg = panel:CreateTexture(nil, "BACKGROUND")
+            bg:SetAllPoints()
+            bg:SetColorTexture(0, 0, 0, 0.8)
+        end
+        panel.title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        panel.title:SetPoint("TOPLEFT", 22, -16)
+        panel.title:SetText("Jdru addons")
+        panel.checks = {}
+    end
+    local names = {}
+    for name in pairs(registry.addons) do names[#names + 1] = name end
+    table.sort(names)
+    local width = host:GetWidth()
+    for i, name in ipairs(names) do
+        local b = panel.checks[i] or PanelCheck(i)
+        b.entry = registry.addons[name]
+        b.label:SetText(name)
+        b:SetChecked(b.entry.IsShown())
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", 20 + ((i - 1) % 2) * (width - 40) / 2, -36 - math.floor((i - 1) / 2) * 28)
+        b:Show()
+    end
+    for i = #names + 1, #panel.checks do panel.checks[i]:Hide() end
+    panel:SetFrameStrata(host:GetFrameStrata())
+    panel:SetScale(host:GetScale())
+    panel:SetSize(width, 52 + math.ceil(#names / 2) * 28)
+    panel:ClearAllPoints()
+    panel:SetPoint("TOP", host, "BOTTOM", 0, 2)
+    panel:Show()
+end
+
+local function PanelHide()
+    if panel then panel:Hide() end
+end
+
+if EDIT_PANEL_VERSION > (registry.version or 0) then
+    registry.version, registry.Show, registry.Hide = EDIT_PANEL_VERSION, PanelShow, PanelHide
+end
+
+-- Makes frame movable in Edit Mode. opts, all optional:
+--   part     what it is, after the addon's name in the box: "Popup" gives "Postmortem: Popup"
+--   onEnter  (frame) Edit Mode opened with this addon ticked: show the frame to place
+--   onExit   (frame) Edit Mode closed, or the addon unticked: back to normal
+--   onMoved  (frame) the player let go of it: save where it is
+-- The frame needs the mouse on. Its OnDragStart and OnDragStop are set here.
+function ns.EditModeMover(frame, opts)
+    local m = { frame = frame, opts = opts or {}, active = false }
+    m.box = EditBox(frame, SHORT_TITLE .. (m.opts.part and (": " .. m.opts.part) or ""))
+    frame:SetMovable(true)
+    frame:RegisterForDrag("LeftButton")
+    frame:SetScript("OnDragStart", function(self)
+        if not m.active then return end
+        m.moving = true
+        if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+        self:StartMoving()
+    end)
+    frame:SetScript("OnDragStop", function() StopMove(m) end)
+    frame:HookScript("OnHide", function() StopMove(m) end)
+    editMovers[#editMovers + 1] = m
+    registry.addons[SHORT_TITLE] = registry.addons[SHORT_TITLE] or {
+        title = SHORT_TITLE,
+        IsShown = EditShown,
+        SetShown = function(on)
+            if type(_G[SAVED]) ~= "table" then _G[SAVED] = {} end
+            _G[SAVED].editModeHidden = (not on) or nil
+            UpdateMovers()
+        end,
+    }
+    if editOpen then SetActive(m, EditShown()) end
+    return m
+end
+
+-- Is this addon's frame being placed in Edit Mode now?
+function ns.IsEditing()
+    return editOpen and EditShown()
+end
+
+if EventRegistry and EventRegistry.RegisterCallback then
+    local owner = {}
+    EventRegistry:RegisterCallback("EditMode.Enter", function()
+        editOpen = true
+        UpdateMovers()
+        if #editMovers > 0 and registry.Show then ns.SafeCall(registry.Show) end
+    end, owner)
+    EventRegistry:RegisterCallback("EditMode.Exit", function()
+        editOpen = false
+        UpdateMovers()
+        if registry.Hide then ns.SafeCall(registry.Hide) end
+    end, owner)
+end
+
+---------------------------------------------------------------------------
 -- Right-click menus, drawn like the hover tooltip (FOREVER.md). A menu's look
 -- comes from its owner's menuMixin, so it's set only on frames of our own, never
 -- on UIParent: that would restyle every addon's menus.
