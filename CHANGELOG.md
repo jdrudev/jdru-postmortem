@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 (beta)
+
+- **Share a fight:** **Export** in a fight copies it as text. A friend pastes it into **Import** in their fight list, or `/pm import`, and it opens in its own window. Imported fights aren't saved.
+- **The popup moves in Edit Mode**, like the game's own frames, and no longer drags about at other times. `/pm move` and pinning the popup are gone; **Reset popup position** is on the options page.
+- **The popup's new look:** the game's tooltip frame, with a glow and an edge in the enemy's class colour.
+- **The minimap button** can be pinned from the options page as well as from its menu, and its menu is drawn like the tooltip.
+- **Options in combat:** the options page can't open in combat, and now says so instead of doing nothing.
+- **Report all errors:** a box at the bottom of the options page, for bug reports. Ticked, every error Postmortem catches shows in BugSack or the error display.
+
 ## 0.2.1 (beta)
 
 - **Out of the way in combat:** the fight window and the copy box close when combat starts and come back when it ends, as the popup already did. The "Fight not recorded" popup and `/pm move` come back too.

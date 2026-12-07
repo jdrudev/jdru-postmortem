@@ -33,6 +33,10 @@ Appears after a fight with an enemy player: who it was, how long it lasted and h
 
 Your last 20 fights, with who was in them and how they ended.
 
+### Share a fight
+
+Press **Export** in a fight to copy it as text, and send that to a friend. They press **Import** in their fight list (or type `/pm import`), paste it, and the fight opens in its own window. An imported fight isn't saved and doesn't count towards their stats or rivals. Spells the game hid can't be shared.
+
 <p align="center"><img src="assets/fights.png" alt="The fight list" width="485"></p>
 
 ### Rivals
@@ -72,8 +76,8 @@ World of Warcraft\_forever_\Interface\AddOns\
 - **Past fights:** click the minimap button or type `/postmortem`, then click a fight.
 - **In a fight:** press **+** for spells, and click an enemy to show only them. 0.0s in the log is when combat started.
 - **Stats:** press **Stats** in the fight list.
-- **Move the popup:** drag it, or type `/pm move` to show it first. The minimap button's right-click menu can pin it or put it back.
-- **The minimap button:** drag it around the edge. Its right-click menu can pin it.
+- **Move the popup:** open Edit Mode and drag it. **Reset popup position** on the options page puts it back.
+- **The minimap button:** drag it around the edge. Pin it, or hide it, on the options page or from its right-click menu.
 - **More info:** with Jdru ClassCodex installed, clicking a spell opens that class in it.
 
 ## Options
@@ -88,10 +92,11 @@ Go to **Options > AddOns > Jdru Postmortem** or type `/pm options`.
 | `/pm test` | Shows a made-up fight |
 | `/pm test chicken` | Made-up fights that earn the Certified Chicken title. Your saved fights aren't touched |
 | `/pm toast on`, `/pm toast off` | Turns the popup on or off |
-| `/pm move` | Shows the popup so you can drag it |
 | `/pm export` | Copies the open fight, or the last one, as JSON |
+| `/pm import` | Shows a fight someone shared with you. It isn't saved |
 | `/pm clear` | Removes all saved fights, rivals and stats |
-| `/pm meter` | Turns the game's damage meter on, which Postmortem needs | What the game lets the addon see, for bug reports |
+| `/pm meter` | Turns the game's damage meter on, which Postmortem needs |
+| `/pm diag` | What the game lets the addon see, for bug reports |
 | `/pm options` | Opens the options panel |
 
 ## Is something wrong?

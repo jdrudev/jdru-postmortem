@@ -1,13 +1,15 @@
 --[[ Jdru Postmortem: Toast.lua
 
-The popup after a fight. Left-click opens the fight, right-click dismisses, drag
-moves it unless it's pinned.
+The popup after a fight. Left-click opens the fight, right-click dismisses it.
+It looks like the game's tooltips, with the enemy's class colour on its edge,
+and it's moved in Edit Mode, like the game's own frames.
 ]]
 
 local _, ns = ...
 
 local SECONDS = 15
 local toast
+local editing -- Edit Mode is open: the popup shows as a placeholder to drag
 
 -- The enemy the fight is about: your killer, else who you killed, else the biggest hitter
 function ns.MainEnemy(recap)
@@ -49,15 +51,60 @@ end
 local function StopDrag(self)
     if not self.dragging then return end
     self.dragging = nil
-    self.droppedAt = GetTime()
     self:StopMovingOrSizing()
     local x, y = self:GetCenter()
     if x and y then ns.db.toastPos = { x = x, y = y } end
     Place()
 end
 
+-- The blue box Edit Mode draws round the game's own frames (as in Jdru Campsite).
+-- Blizzard's layout when the game has it, else a plain blue edge.
+local function Selection(frame)
+    local made, sel = ns.Try(CreateFrame, "Frame", nil, frame, "NineSliceCodeTemplate")
+    if not made then sel = CreateFrame("Frame", nil, frame) end
+    sel:SetPoint("TOPLEFT", -6, 6)
+    sel:SetPoint("BOTTOMRIGHT", 6, -6)
+    sel:SetFrameLevel(frame:GetFrameLevel() + 5)
+    sel:EnableMouse(false)
+    local ok = NineSliceUtil and EditModeSystemSelectionLayout
+        and ns.Try(NineSliceUtil.ApplyLayout, sel, EditModeSystemSelectionLayout, "editmode-actionbar-highlight")
+    if not ok then
+        local function Edge(a1, a2, w, h)
+            local t = sel:CreateTexture(nil, "OVERLAY")
+            t:SetColorTexture(0.25, 0.6, 1, 0.9)
+            t:SetPoint(a1); t:SetPoint(a2)
+            if w then t:SetWidth(w) else t:SetHeight(h) end
+        end
+        Edge("TOPLEFT", "TOPRIGHT", nil, 2)
+        Edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 2)
+        Edge("TOPLEFT", "BOTTOMLEFT", 2)
+        Edge("TOPRIGHT", "BOTTOMRIGHT", 2)
+    end
+    sel:Hide()
+    return sel
+end
+
+-- The edge and the glow behind the icon in one colour: the enemy's class, or red
+local function Tint(r, g, b)
+    local f = toast
+    if not (f.NineSlice and f.NineSlice.SetBorderColor and ns.Try(f.NineSlice.SetBorderColor, f.NineSlice, r, g, b)) then
+        if f.SetBackdropBorderColor then ns.Try(f.SetBackdropBorderColor, f, r, g, b) end
+    end
+    f.glow:SetColorTexture(1, 1, 1, 1)
+    if not ns.Try(f.glow.SetGradient, f.glow, "HORIZONTAL", CreateColor(r, g, b, 0.3), CreateColor(r, g, b, 0)) then
+        f.glow:SetColorTexture(r, g, b, 0.12)
+    end
+end
+
 local function Build()
-    local f = CreateFrame("Button", "JdruPostmortemToast", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    -- the tooltip's own frame and background (FOREVER.md: tooltip-shaped frames look like the tooltip)
+    local made, f = ns.Try(CreateFrame, "Button", "JdruPostmortemToast", UIParent, ns.THEME.popup)
+    if not made then
+        f = CreateFrame("Button", "JdruPostmortemToast", UIParent)
+        local bg = f:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(0, 0, 0, 0.85)
+    end
     f:SetSize(300, 54)
     f:SetFrameStrata("DIALOG")
     f:SetMovable(true)
@@ -65,7 +112,11 @@ local function Build()
     f:SetDontSavePosition(true) -- saved in JdruPostmortemDB instead
     f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     f:RegisterForDrag("LeftButton")
-    ns.SetPanelBackdrop(f)
+    -- a glow from the left, behind the icon
+    f.glow = f:CreateTexture(nil, "BORDER")
+    f.glow:SetPoint("TOPLEFT", 4, -4)
+    f.glow:SetPoint("BOTTOMLEFT", 4, 4)
+    f.glow:SetWidth(170)
     f.icon = f:CreateTexture(nil, "ARTWORK")
     f.icon:SetSize(32, 32)
     f.icon:SetPoint("LEFT", 12, 0)
@@ -76,7 +127,7 @@ local function Build()
     f.chicken:SetTexture(ns.CHICKEN_ICON)
     f.chicken:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     f.chicken:Hide()
-    f.title =f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.title:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", 10, -1)
     f.title:SetWidth(234)
     f.title:SetJustifyH("LEFT")
@@ -86,20 +137,18 @@ local function Build()
     f.text:SetWidth(234)
     f.text:SetJustifyH("LEFT")
     f.text:SetWordWrap(false)
+    f.selection = Selection(f)
+    -- it moves only while Edit Mode is open
     f:SetScript("OnDragStart", function(self)
-        if ns.db.toastPinned and not self.placing then return end -- /pm move drags it even when pinned
+        if not editing then return end
         self.dragging = true
         GameTooltip:Hide()
         self:StartMoving()
     end)
     f:SetScript("OnDragStop", StopDrag)
-    f:SetScript("OnHide", function(self)
-        self.placing = nil
-        StopDrag(self)
-    end)
+    f:SetScript("OnHide", StopDrag)
     f:SetScript("OnClick", function(self, button)
-        -- letting go after a drag isn't a click
-        if self.dragging or (self.droppedAt and GetTime() - self.droppedAt < 0.2) then return end
+        if editing then return end
         if button == "LeftButton" and self.action then
             self:Hide()
             return self.action()
@@ -110,13 +159,18 @@ local function Build()
     end)
     f:SetScript("OnEnter", function(self)
         self.hovered = true
+        if editing then
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+            GameTooltip:SetText(ns.TITLE)
+            GameTooltip:AddLine("Drag to move the popup. The options page can put it back.", 1, 1, 1, true)
+            return GameTooltip:Show()
+        end
         if not self.recap then return end
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText(ns.TITLE)
         local title, _, record = ns.Rival(ns.MainEnemy(self.recap))
         if title then ns.AddRivalLines(title, record) end
         GameTooltip:AddLine("Click for the fight. Right-click to dismiss.", 1, 1, 1, true)
-        if not ns.db.toastPinned then GameTooltip:AddLine("Drag to move.", 1, 1, 1) end
         GameTooltip:Show()
     end)
     f:SetScript("OnLeave", function(self)
@@ -128,13 +182,17 @@ local function Build()
 end
 
 local function Get()
-    toast = toast or Build()
+    if not toast then
+        toast = Build()
+        Place()
+    end
     return toast
 end
 
 local function Fill(recap)
     local e = ns.MainEnemy(recap)
     ns.SetClassIcon(toast.icon, e.class)
+    Tint(ns.ClassColor(e.class))
     toast.chicken:SetShown(ns.IsChicken())
     toast.title:SetText(ns.Headline(recap))
     local bits = { ns.EnemyKind(e), (recap.duration or 0) .. "s" }
@@ -143,17 +201,17 @@ local function Fill(recap)
 end
 
 function ns.ShowToast(recap, quiet)
+    if editing then return end -- the fight is in the list
     Get()
     toast.recap, toast.action, toast.meterState = recap, nil, nil
     Fill(recap)
-    if not toast.dragging then Place() end
     toast:Show()
     if not quiet and ns.db.sound and SOUNDKIT and SOUNDKIT.UI_TOAST_GENERIC then ns.Try(PlaySound, SOUNDKIT.UI_TOAST_GENERIC) end
     local shownAt = GetTime()
     toast.shownAt = shownAt
     local function fade()
         if not toast:IsShown() or toast.shownAt ~= shownAt then return end
-        if toast.hovered or toast.dragging then return C_Timer.After(1, fade) end
+        if toast.hovered then return C_Timer.After(1, fade) end
         toast:Hide()
     end
     C_Timer.After(SECONDS, fade)
@@ -161,21 +219,21 @@ end
 
 -- After a fight with an enemy player that couldn't be recorded. It stays until dealt with.
 function ns.ShowMeterToast(state)
+    if editing then return end
     Get()
     toast.recap, toast.shownAt, toast.meterState = nil, nil, state
     toast.icon:SetTexCoord(0, 1, 0, 1)
     toast.icon:SetTexture("Interface\\Icons\\INV_Misc_PocketWatch_01")
+    Tint(1, 0.31, 0.31)
     toast.chicken:Hide()
+    toast.title:SetText("|cffff5050Fight not recorded|r")
     if state == "off" then
-        toast.title:SetText("|cffff5050Fight not recorded|r")
         toast.text:SetText("The damage meter is off. Click to turn it on.")
         toast.action = ns.MeterButton
     else
-        toast.title:SetText("|cffff5050Fight not recorded|r")
         toast.text:SetText("This game has no damage meter.")
         toast.action = nil
     end
-    if not toast.dragging then Place() end
     toast:Show()
 end
 
@@ -183,13 +241,11 @@ end
 local held
 
 function ns.HoldToast()
-    if not (toast and toast:IsShown()) then return end
+    if editing or not (toast and toast:IsShown()) then return end
     if toast.recap then
         held = { recap = toast.recap }
     elseif toast.meterState then -- "Fight not recorded": it stays until dealt with
         held = { meter = toast.meterState }
-    elseif toast.placing then -- /pm move: "Drag me"
-        held = { place = true }
     else
         return
     end
@@ -199,13 +255,11 @@ end
 function ns.ReturnToast()
     local h = held
     held = nil
-    if not h or toast:IsShown() then return end
+    if not h or editing or toast:IsShown() then return end
     if h.recap then
         ns.ShowToast(h.recap, true)
-    elseif h.meter then
-        ns.ShowMeterToast(h.meter)
     else
-        ns.PlaceToast()
+        ns.ShowMeterToast(h.meter)
     end
 end
 
@@ -215,25 +269,39 @@ function ns.RefreshToast(recap)
 end
 
 ---------------------------------------------------------------------------
--- Moving it
+-- Moving it: in Edit Mode, like the game's own frames
 ---------------------------------------------------------------------------
--- Shows an empty popup to drag about. It stays until it's right-clicked. A pinned
--- popup can be dragged while it's shown like this, and stays pinned afterwards.
-function ns.PlaceToast()
+local function SetEditing(on)
+    editing = on
     Get()
-    toast.placing = true
-    toast.recap, toast.action, toast.shownAt, toast.meterState = nil, nil, nil, nil
-    ns.SetClassIcon(toast.icon, nil)
-    toast.chicken:Hide()
-    toast.title:SetText("Drag me")
-    toast.text:SetText("Right-click when you're done.")
-    if not toast.dragging then Place() end
-    toast:Show()
+    if on then
+        toast.recap, toast.action, toast.shownAt, toast.meterState = nil, nil, nil, nil
+        toast.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+        toast.icon:SetTexture(ns.ADDON_ICON)
+        Tint(unpack(ns.THEME.copper))
+        toast.chicken:Hide()
+        toast.title:SetText(ns.TITLE)
+        toast.text:SetText("The popup after a fight. Drag to move it.")
+        toast.selection:Show()
+        toast:Show()
+    else
+        StopDrag(toast)
+        toast.selection:Hide()
+        toast:Hide()
+    end
 end
 
+if EventRegistry and EventRegistry.RegisterCallback then
+    local owner = {}
+    EventRegistry:RegisterCallback("EditMode.Enter", function() ns.SafeCall(SetEditing, true) end, owner)
+    EventRegistry:RegisterCallback("EditMode.Exit", function() ns.SafeCall(SetEditing, false) end, owner)
+end
+
+-- Back to where it starts, below the top of the screen
 function ns.ResetToast()
     ns.db.toastPos = nil
     if toast then Place() end
+    ns.Print("the popup is back at the top of the screen.")
 end
 
 -- A made-up fight, to see how it looks. Never saved. record: see ns.Rival.

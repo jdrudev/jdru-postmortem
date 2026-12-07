@@ -1,46 +1,24 @@
 --[[ Jdru Postmortem: Options.lua
 
 The page under Options > AddOns > Jdru Postmortem: what the addon does, its
-settings and every slash command.
+settings and every slash command. Shared.lua adds it to the game and opens it.
 ]]
 
 local _, ns = ...
 
-local category -- Settings category, for ns.OpenOptions
-
 local function Build()
     local f = CreateFrame("Frame")
-    f.name = ns.TITLE
 
-    local icon = f:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(40, 40)
-    icon:SetPoint("TOPLEFT", 16, -16)
-    icon:SetTexture(ns.ADDON_ICON)
-    icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-
-    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", icon, "TOPRIGHT", 10, -2)
-    title:SetText(ns.TITLE_VERSION)
-
-    local function Text(font, anchor, y, text)
-        local fs = f:CreateFontString(nil, "OVERLAY", font)
-        fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, y)
-        fs:SetPoint("RIGHT", f, "RIGHT", -24, 0)
-        fs:SetJustifyH("LEFT")
-        fs:SetText(text)
-        return fs
-    end
-    Text("GameFontDisableSmall", title, -4, ns.TAGLINE)
-    local desc = Text("GameFontHighlight", icon, -14, ns.DESCRIPTION)
-    local meter = Text("GameFontHighlight", desc, -10, "")
+    local desc = ns.OptionsHeader(f, ns.DESCRIPTION)
+    local meter = ns.OptionsText(f, "GameFontHighlight", desc, -10, "")
 
     local checks = {}
-    local function Check(anchor, y, key, text, onChange)
+    local function Check(key, text, onChange)
         local b = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-        b:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, y)
         local label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         label:SetPoint("LEFT", b, "RIGHT", 6, 0)
         label:SetText(text)
+        b:SetHitRectInsets(0, -label:GetStringWidth() - 6, 0, 0)
         b:SetScript("OnClick", function()
             ns.db[key] = b:GetChecked() and true or false
             if onChange then onChange() end
@@ -48,24 +26,31 @@ local function Build()
         checks[#checks + 1] = function() b:SetChecked(ns.db[key]) end
         return b
     end
-    local toast = Check(meter, -10, "toast", "Show the popup after a fight with an enemy player")
-    local sound = Check(toast, 0, "sound", "Play a sound with it")
-    local cluck = Check(sound, 0, "cluck", "Cluck when you kill a player 10 or more levels below you")
+    local function Below(b, anchor, y)
+        b:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, y)
+        return b
+    end
+    local toast = Below(Check("toast", "Show the popup after a fight with an enemy player"), meter, -10)
+    local sound = Below(Check("sound", "Play a sound with it"), toast, 0)
+    local cluck = Below(Check("cluck", "Cluck when you kill a player 10 or more levels below you"), sound, 0)
+    local minimap = Below(Check("minimap", "Show the minimap button", ns.UpdateMinimap), cluck, 0)
+    local pin = Check("minimapPinned", "Pin it")
+    pin:SetPoint("LEFT", minimap, "LEFT", 260, 0)
 
-    local minimap = Check(cluck, 0, "minimap", "Show the minimap button", ns.UpdateMinimap)
-
-    local open = ns.CreateButton(f, "Your fights", 110, function() ns.Toggle() end)
+    local open = ns.CreateButton(f, "Your fights", 100, function() ns.Toggle() end)
     open:SetPoint("TOPLEFT", minimap, "BOTTOMLEFT", 0, -10)
-    local test = ns.CreateButton(f, "Test", 110, function() ns.Test() end)
+    local test = ns.CreateButton(f, "Test", 70, function() ns.Test() end)
     test:SetPoint("LEFT", open, "RIGHT", 6, 0)
     local clear = ns.CreateButton(f, "Clear saved fights", 140, function() SlashCmdList.JDRUPOSTMORTEM("clear") end)
     clear:SetPoint("LEFT", test, "RIGHT", 6, 0)
+    local reset = ns.CreateButton(f, "Reset popup position", 150, function() ns.ResetToast() end)
+    reset:SetPoint("LEFT", clear, "RIGHT", 6, 0)
 
-    local last = Text("GameFontNormal", open, -18, "Commands")
+    local last = ns.OptionsText(f, "GameFontNormal", open, -18, "Commands")
     for i, c in ipairs(ns.COMMANDS) do
-        last = Text("GameFontHighlightSmall", last, i == 1 and -8 or -4, "|cffffd100" .. c[1] .. "|r  " .. c[2])
+        last = ns.OptionsText(f, "GameFontHighlightSmall", last, i == 1 and -8 or -4, "|cffffd100" .. c[1] .. "|r  " .. c[2])
     end
-    Text("GameFontDisableSmall", last, -14, "You can set a key in Options > Keybindings > AddOns. Drag the popup to move it. The game hides most enemy spells, so after a /reload those casts only show as hidden.")
+    ns.OptionsText(f, "GameFontDisableSmall", last, -14, "Move the popup in Edit Mode. You can set a key in Options > Keybindings > AddOns. The game hides most enemy spells, so after a /reload those casts only show as hidden.")
 
     local function Update()
         for _, u in ipairs(checks) do u() end
@@ -79,22 +64,4 @@ local function Build()
     return f
 end
 
-local function Register()
-    if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then return end
-    local panel = Build()
-    ns.OptionsErrors(panel)
-    category = Settings.RegisterCanvasLayoutCategory(panel, ns.TITLE)
-    Settings.RegisterAddOnCategory(category)
-end
-
-function ns.OpenOptions()
-    if not category or InCombatLockdown() then return end -- the panel is restricted in combat
-    Settings.OpenToCategory(category:GetID())
-end
-
-local ev = CreateFrame("Frame")
-ns.RegisterEvents(ev, "PLAYER_LOGIN")
-ev:SetScript("OnEvent", function(self)
-    self:UnregisterAllEvents()
-    if not ns.SafeCall(Register) then ns.Print("couldn't add the options page.") end
-end)
+ns.RegisterOptions(Build)

@@ -131,17 +131,6 @@ function ns.AddScroll(f, h)
     function f.ScrollToTop() ScrollTo(0) end
 end
 
--- A small panel (the popup): the windows' stone background and a copper edge
-function ns.SetPanelBackdrop(f)
-    if not f.SetBackdrop then return end
-    f:SetBackdrop({
-        bgFile = ns.THEME.background, edgeFile = ns.THEME.edge,
-        tile = true, tileSize = 256, edgeSize = 16,
-        insets = { left = 4, right = 4, top = 4, bottom = 4 },
-    })
-    f:SetBackdropBorderColor(unpack(ns.THEME.copper))
-end
-
 function ns.CreateButton(parent, text, w, onClick)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     b:SetSize(w, 22)
@@ -424,11 +413,13 @@ function ns.CreateSection(parent)
 end
 
 ---------------------------------------------------------------------------
--- A copy box (export, diagnostics)
+-- A copy box (export, diagnostics), and a box to paste into (import)
 ---------------------------------------------------------------------------
 local copyBox
 
-function ns.ShowCopy(title, text)
+-- done, optional: { label, fn(text) } turns it into a box to paste into, with a
+-- button that hands fn what was pasted
+function ns.ShowCopy(title, text, done)
     if not copyBox then
         local f = ns.CreatePanel("JdruPostmortemCopy", 520, 400, "DIALOG")
         f:SetPoint("CENTER", 0, 20)
@@ -446,13 +437,30 @@ function ns.ShowCopy(title, text)
         f.edit:SetWidth(470)
         f.edit:SetScript("OnEscapePressed", function() f:Hide() end)
         f.scroll:SetScrollChild(f.edit)
+        -- clicking anywhere in the box puts the cursor in it
+        f.scroll:EnableMouse(true)
+        f.scroll:SetScript("OnMouseDown", function() f.edit:SetFocus() end)
+        f.done = ns.CreateButton(f, "", 110, function()
+            if f.onDone then ns.SafeCall(f.onDone, f.edit:GetText()) end
+        end)
+        f.done:SetPoint("TOPRIGHT", -14, -33)
         copyBox = f
     end
-    copyBox.head:SetText(title)
-    copyBox.edit:SetText(text)
-    copyBox:Show()
-    copyBox:Raise()
-    copyBox.scroll:SetVerticalScroll(0)
-    copyBox.edit:SetFocus()
-    copyBox.edit:HighlightText()
+    local f = copyBox
+    f.onDone = done and done[2]
+    f.done:SetText(done and done[1] or "")
+    f.done:SetShown(done ~= nil)
+    f.head:SetWidth(done and 300 or 440)
+    f.sub:SetText(done and "Paste it here with Ctrl+V." or "Press Ctrl+C to copy.")
+    f.head:SetText(title)
+    f.edit:SetText(text)
+    f:Show()
+    f:Raise()
+    f.scroll:SetVerticalScroll(0)
+    f.edit:SetFocus()
+    f.edit:HighlightText()
+end
+
+function ns.HideCopy()
+    if copyBox then copyBox:Hide() end
 end

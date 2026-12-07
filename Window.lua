@@ -696,11 +696,14 @@ local function BuildFight()
     local f = ns.CreatePanel("JdruPostmortemFrame", 470, FIGHT_H)
     f.width = 470
     f:SetPoint("TOPLEFT", UIParent, "CENTER", 30, 290)
-    f.head:SetWidth(290)
-    f.sub:SetWidth(290)
+    f.head:SetWidth(232)
+    f.sub:SetWidth(232)
+    -- the share string, for someone else's Import
+    local export = ns.CreateButton(f, "Export", 60, function() ns.ShowShare(shown) end)
+    export:SetPoint("TOPRIGHT", -14, -33)
     local check = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
     check:SetSize(24, 24)
-    check:SetPoint("TOPRIGHT", -100, -32)
+    check:SetPoint("TOPRIGHT", -170, -32)
     check:SetHitRectInsets(0, -78, 0, 0)
     local label = check:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     label:SetPoint("LEFT", check, "RIGHT", 2, 0)
@@ -755,8 +758,11 @@ local function BuildList()
     f:SetPoint("CENTER", -210, 30)
     f.portrait:SetTexture(ns.AddonIcon())
     f.portrait:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    f.head:SetWidth(LIST_W - 220)
-    f.sub:SetWidth(LIST_W - 220)
+    f.head:SetWidth(LIST_W - 280)
+    f.sub:SetWidth(LIST_W - 280)
+    -- someone else's fight, shown but not saved
+    local import = ns.CreateButton(f, "Import", 60, function() ns.ShowImport() end)
+    import:SetPoint("TOPRIGHT", -150, -33)
     local function Tab(text, x, stats)
         local b = ns.CreateButton(f, text, 64, function()
             if (f.stats or false) == stats then return end
@@ -869,6 +875,11 @@ end
 
 -- The addon's icon: a chicken while you hold the title
 function ns.AddonIcon() return ns.IsChicken() and ns.CHICKEN_ICON or ns.ADDON_ICON end
+
+-- The minimap button's tooltip says so too (Minimap.lua calls it)
+function ns.MinimapTooltip(tooltip)
+    if ns.IsChicken() then tooltip:AddLine("Certified Chicken: you keep killing players far below your level.", 1, 0.3, 0.3, true) end
+end
 
 -- Puts the right icon on the fight list and the minimap button
 function ns.UpdateChicken()
@@ -1083,7 +1094,7 @@ function ns.RefreshWindow(only)
     ns.SetClassIcon(win.portrait, class)
     win.Glow(ns.ClassColor(class))
     win.head:SetText(ns.Headline(recap))
-    win.sub:SetText((recap.zone and (recap.zone .. ", ") or "") .. When(recap)
+    win.sub:SetText((recap.imported and "Imported, not saved. " or "") .. (recap.zone and (recap.zone .. ", ") or "") .. When(recap)
         .. ((recap.ccSeconds or 0) > 0 and ", " .. recap.ccSeconds .. "s CC'd" or ""))
     win.check:SetChecked(sided)
     SetLayout(sided, many)

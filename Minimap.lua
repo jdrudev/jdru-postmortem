@@ -1,15 +1,40 @@
---[[ Jdru Postmortem: Minimap.lua
+--[[ Minimap.lua: the same file in every Jdru addon that has a minimap button. Don't
+edit it in an addon: change jdru-template/patterns/Minimap.lua, then run sync.ps1.
 
-The minimap button: left-click for the fight list, right-click for a small
-menu, drag to move it around the edge.
+The minimap button: click to open (ns.Toggle), right-click for a small menu, drag
+to move it around the edge. Every Jdru addon's button looks and behaves the same,
+and Jdru Addon Menu collects them all.
+
+To use it: copy this file unchanged, add it to the .toc after Options.lua, and add
+to DEFAULTS in Core.lua:  minimap = true, minimapPinned = false  (minimapAngle
+is saved only once the player drags the button). Add a "Show the minimap
+button" checkbox to Options.lua that sets ns.db.minimap and calls ns.UpdateMinimap().
+
+Optional, for an addon whose button changes: ns.AddonIcon() returns the icon to
+show instead of ns.ADDON_ICON, and ns.SetMinimapIcon(icon) changes it later.
+ns.MinimapTooltip(tooltip) adds lines under the title.
 ]]
 
-local _, ns = ...
+local addonName, ns = ...
+
+-- The frame's name starts with the addon's folder name; the -dev copy shares it
+local FRAME_NAME = addonName:gsub("%-dev$", "") .. "MinimapButton"
+
+local DEFAULT_ANGLE = 225 -- degrees around the minimap: bottom-left, the usual spot for addon buttons
 
 local button
 
+-- The addon's own icon, or the one ns.AddonIcon picks
+local function Icon()
+    if ns.AddonIcon then
+        local ok, icon = ns.Try(ns.AddonIcon)
+        if ok and icon then return icon end
+    end
+    return ns.ADDON_ICON
+end
+
 local function Place()
-    local angle = math.rad(ns.db.minimapAngle)
+    local angle = math.rad(ns.db.minimapAngle or DEFAULT_ANGLE)
     local radius = Minimap:GetWidth() / 2 + 5
     button:ClearAllPoints()
     button:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
@@ -27,24 +52,19 @@ end
 local function StopFollowing(self) self:SetScript("OnUpdate", nil) end
 
 local function ShowMenu()
-    if not (MenuUtil and MenuUtil.CreateContextMenu) then return ns.OpenOptions() end
-    -- not on the button: addons that collect minimap buttons keep it hidden
-    MenuUtil.CreateContextMenu(UIParent, function(_, root)
+    -- not owned by the button: addons that collect minimap buttons keep it hidden
+    local menu = ns.ContextMenu(function(_, root)
         root:CreateTitle(ns.TITLE)
         root:CreateButton("Options", function() ns.OpenOptions() end)
-        root:CreateButton("Show popup to move it", function() ns.PlaceToast() end)
-        root:CreateCheckbox("Pin popup",
-            function() return ns.db.toastPinned end,
-            function() ns.db.toastPinned = not ns.db.toastPinned end)
-        root:CreateButton("Reset popup position", function() ns.ResetToast() end)
         root:CreateCheckbox("Pin this button",
             function() return ns.db.minimapPinned end,
             function() ns.db.minimapPinned = not ns.db.minimapPinned end)
     end)
+    if not menu then ns.OpenOptions() end -- no menus in this game
 end
 
 local function Build()
-    button = CreateFrame("Button", "JdruPostmortemMinimapButton", Minimap)
+    button = CreateFrame("Button", FRAME_NAME, Minimap)
     button:SetSize(31, 31)
     button:SetFrameStrata("MEDIUM")
     button:SetFrameLevel(8)
@@ -57,9 +77,9 @@ local function Build()
     local icon = button:CreateTexture(nil, "ARTWORK")
     icon:SetSize(17, 17)
     icon:SetPoint("TOPLEFT", 7, -6)
-    icon:SetTexture(ns.AddonIcon()) -- a chicken while you hold "Certified Chicken"
-    button.icon = icon
+    icon:SetTexture(Icon())
     icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    button.icon = icon
     local border = button:CreateTexture(nil, "OVERLAY")
     border:SetSize(53, 53)
     border:SetPoint("TOPLEFT")
@@ -81,8 +101,8 @@ local function Build()
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText(ns.TITLE)
-        if ns.IsChicken() then GameTooltip:AddLine("Certified Chicken: you keep killing players far below your level.", 1, 0.3, 0.3, true) end
-        GameTooltip:AddLine("Click for your fights. Right-click for the menu.", 1, 1, 1)
+        if ns.MinimapTooltip then ns.SafeCall(ns.MinimapTooltip, GameTooltip) end
+        GameTooltip:AddLine("Click to open. Right-click for the menu.", 1, 1, 1)
         if not ns.db.minimapPinned then GameTooltip:AddLine("Drag to move.", 1, 1, 1) end
         GameTooltip:Show()
     end)
@@ -90,23 +110,24 @@ local function Build()
 end
 
 function ns.UpdateMinimap()
-    if not Minimap then return end
+    if not Minimap or not ns.db then return end
+    local show = ns.db.minimap
     if not button then
-        if not ns.db.minimap then return end
+        if not show then return end
         Build()
     end
     Place()
-    button:SetShown(ns.db.minimap)
+    button:SetShown(show)
 end
 
 local ev = CreateFrame("Frame")
 ns.RegisterEvents(ev, "PLAYER_LOGIN")
 ev:SetScript("OnEvent", function(self)
     self:UnregisterAllEvents()
-    ns.UpdateMinimap()
+    if not ns.SafeCall(ns.UpdateMinimap) then ns.Print("couldn't add the minimap button.") end
 end)
 
--- The button's icon, for the chicken
+-- Changes the button's icon, for an addon whose icon changes
 function ns.SetMinimapIcon(icon)
-    if button then button.icon:SetTexture(icon) end
+    if button then button.icon:SetTexture(icon or ns.ADDON_ICON) end
 end

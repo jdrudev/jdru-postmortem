@@ -6,6 +6,7 @@ __pycache__/
 # Local only
 /dev/deploy.ps1
 /dev/check.ps1
+/dev/exceptions.json
 /dev/docs
 /dev/tools/source
 

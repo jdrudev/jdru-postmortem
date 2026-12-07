@@ -9,6 +9,7 @@
 ## OptionalDeps: JdruClassCodex
 ## X-Curse-Project-ID: 1845769
 
+Shared.lua
 Data\Abilities.lua
 Core.lua
 Spells.lua

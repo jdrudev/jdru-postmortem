@@ -1,6 +1,7 @@
 --[[ Jdru Postmortem: Core.lua
 
-The shared table (ns), safe helpers, saved data and slash commands. Every file
+Saved data, slash commands and Postmortem's own helpers. Shared.lua loads first
+and gives the title, the safe helpers and the options page plumbing. Every file
 gets ns as the second value of "...".
 
 Secret values: in WoW Forever many combat values reach addons as "secrets". They
@@ -10,96 +11,13 @@ from the game through ns.Plain / ns.Tbl / ns.Call, which turn secrets into nil.
 
 local addonName, ns = ...
 
----------------------------------------------------------------------------
--- Errors (ETHOS 7), copied from jdru-template/template/Shared.lua until this addon
--- moves to Shared.lua. Nothing is caught silently while "Report all errors" is
--- ticked on the options page: every error ns.Try catches then goes to the error
--- display (or BugSack) with its stack. Never use a bare pcall.
----------------------------------------------------------------------------
--- The saved table, found by name so this works before and without ns.db. A -dev copy
--- saves under the same name as the release.
-local SAVED = (addonName:gsub("%-dev$", "")) .. "DB"
-
-function ns.ReportingErrors()
-    local saved = _G[SAVED]
-    return type(saved) == "table" and saved.reportErrors == true
-end
-
-function ns.SetReportingErrors(on)
-    if type(_G[SAVED]) ~= "table" then _G[SAVED] = {} end
-    _G[SAVED].reportErrors = on and true or nil
-end
-
--- Runs inside the error, so the error handler sees the whole stack
-local function Report(err)
-    geterrorhandler()(err)
-    return err
-end
-
--- Whether xpcall passes arguments on (retail's does); if not, they're wrapped
-local XPCALL_ARGS = select(2, xpcall(function(v) return v end, Report, true)) == true
-
-local function Guarded(fn, ...)
-    if XPCALL_ARGS then return xpcall(fn, Report, ...) end
-    local n, args = select("#", ...), { ... }
-    return xpcall(function() return fn(unpack(args, 1, n)) end, Report)
-end
-
--- pcall, for a call that may fail (a secret value, a missing function, a blocked
--- action): returns true and its results, or false and the error. With reporting on,
--- the error is reported too. With it off it's a plain pcall, cheap in busy code.
-function ns.Try(fn, ...)
-    if not ns.ReportingErrors() then return pcall(fn, ...) end
-    return Guarded(fn, ...)
-end
-
--- Runs code whose failure must always be seen: another addon's (a callback), or a
--- step of ours that something else mustn't wait on. If it fails, the error and its
--- stack go to the error handler, ticked or not, and this addon carries on. Returns
--- true if it ran without error.
-function ns.SafeCall(fn, ...)
-    if type(fn) ~= "function" then return false end
-    return (Guarded(fn, ...))
-end
-
--- The "Report all errors" tick box, at the bottom of the options page
-function ns.OptionsErrors(f)
-    local b = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-    b:SetPoint("BOTTOMLEFT", 16, 36)
-    local label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    label:SetPoint("LEFT", b, "RIGHT", 6, 0)
-    label:SetText("Report all errors")
-    b:SetHitRectInsets(0, -label:GetStringWidth() - 6, 0, 0)
-    local note = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    note:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -4)
-    note:SetPoint("RIGHT", f, "RIGHT", -24, 0)
-    note:SetJustifyH("LEFT")
-    note:SetText("For finding bugs. Shows every error this addon catches, even harmless ones, in BugSack or with /console scriptErrors 1.")
-    b:SetScript("OnShow", function(self) self:SetChecked(ns.ReportingErrors()) end)
-    b:SetScript("OnClick", function(self) ns.SetReportingErrors(self:GetChecked()) end)
-    return b
-end
-
-ns.TITLE = "Jdru Postmortem"
-ns.TAGLINE = "After a PvP fight, see what the enemy used on you."
 ns.DESCRIPTION = "When a fight with an enemy player ends, a small popup offers a breakdown: what they cast and what it did to you."
-ns.ADDON_ICON = "Interface\\Icons\\Ability_Butcher_Exsanguination" -- keep in step with the .toc IconTexture
 
 -- Killing players far below your level earns "Certified Chicken": the icon turns into a
 -- chicken while you hold it, and each such kill clucks
 ns.LOWBIE_GAP = 10  -- levels below you, at the time of the fight
 ns.CHICKEN_ICON = "Interface\\Icons\\Spell_Magic_PolymorphChicken"
 ns.CLUCK_SOUND = 546069 -- sound/creature/chicken/chickenwounda.ogg
-ns.CHAT_PREFIX = "|cffffd100" .. ns.TITLE .. ":|r "
-
--- The release tag from the .toc, e.g. "v0.2.0"; a local copy still has the packager's
--- placeholder, so it's "dev"
-do
-    local version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addonName, "Version")
-    ns.VERSION = type(version) == "string" and (version:find("@") and "dev" or "v" .. version:gsub("^v", "")) or nil
-end
--- The title with the version after it, in grey
-ns.TITLE_VERSION = ns.TITLE .. (ns.VERSION and "  |cff999999" .. ns.VERSION .. "|r" or "")
 
 ns.UNKNOWN_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 
@@ -109,9 +27,8 @@ ns.THEME = {
     window = "PortraitFrameTemplate",
     scroll = "ScrollFrameTemplate",
     scrollBar = "MinimalScrollBar",
+    popup = "TooltipBackdropTemplate", -- the popup after a fight: tooltip-shaped, so the tooltip's frame
     meterBar = "UI-HUD-CoolDownManager-Bar", -- an atlas
-    background = "Interface\\FrameGeneral\\UI-Background-Rock",
-    edge = "Interface\\Tooltips\\UI-Tooltip-Border",
     copper = { 0.78, 0.49, 0.27 },
     shade = { 0, 0, 0, 0.35 }, -- behind the rows
     frameTint = nil,           -- { r, g, b } to colour the window border too
@@ -127,50 +44,13 @@ local DEFAULTS = {
     minimap = true,
     minimapAngle = 225, -- degrees around the minimap: bottom-left, the usual spot for addon buttons
     minimapPinned = false,
-    toastPinned = false,
 }
 
 ---------------------------------------------------------------------------
--- Safe helpers
+-- Secrets, beyond Shared.lua's ns.Plain and ns.Call
 ---------------------------------------------------------------------------
--- Register events safely. Registering an event Forever doesn't have is an error,
--- so unknown ones are skipped. Returns how many were registered. The raw combat log
--- events are protected and that error can't be caught: never pass them.
--- (Reference copies: the new-wow-addon skill's template/Core.lua.)
-function ns.RegisterEvents(frame, ...)
-    local valid = C_EventUtils and C_EventUtils.IsEventValid
-    local n = 0
-    for i = 1, select("#", ...) do
-        local e = select(i, ...)
-        if valid then
-            if valid(e) then frame:RegisterEvent(e); n = n + 1 end
-        elseif ns.Try(frame.RegisterEvent, frame, e) then
-            n = n + 1
-        end
-    end
-    return n
-end
-
--- The same for one unit's events: the game drops other units' events before they
--- reach Lua, which is far cheaper than filtering them
-function ns.RegisterUnitEvents(frame, unit, ...)
-    local valid = C_EventUtils and C_EventUtils.IsEventValid
-    local n = 0
-    for i = 1, select("#", ...) do
-        local e = select(i, ...)
-        if (not valid or valid(e)) and ns.Try(frame.RegisterUnitEvent, frame, e, unit) then n = n + 1 end
-    end
-    return n
-end
-
 function ns.IsSecret(v)
     return issecretvalue ~= nil and issecretvalue(v) == true
-end
-
--- A value that's safe to compare or print: nil if the game keeps it secret
-function ns.Plain(v)
-    if ns.IsSecret(v) then return nil end
-    return v
 end
 
 -- A table that's safe to look inside, or nil
@@ -188,48 +68,6 @@ function ns.Raw(fn, ...)
     local ok, v = ns.Try(fn, ...)
     if ok then return v end
 end
-
--- The same, with a secret result turned into nil
-function ns.Call(fn, ...) return ns.Plain(ns.Raw(fn, ...)) end
-
-function ns.Print(text) print(ns.CHAT_PREFIX .. text) end
-
--- Windows out of the way in combat: hidden when it starts, back when it ends.
--- Only for plain frames: a secure one can't be shown or hidden in combat. (The popup
--- has its own: ns.HoldToast and ns.ReturnToast, which wait for the fight's own toast.)
-local combatWatched, combatHidden = {}, {}
-ns.HidingForCombat = false -- true while windows are being hidden for combat: OnHide handlers check it
-
--- Watch a window. onRestore(frame), optional, reopens it instead of frame:Show(), and
--- may choose not to. A window opened during combat stays open.
-function ns.HideInCombat(frame, onRestore)
-    if combatWatched[frame] then return end
-    combatWatched[frame] = onRestore or true
-    frame:HookScript("OnShow", function(self) combatHidden[self] = nil end) -- opened again: not tucked away
-end
-
-local combatEvents = CreateFrame("Frame")
-ns.RegisterEvents(combatEvents, "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED")
-combatEvents:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_REGEN_DISABLED" then
-        ns.HidingForCombat = true
-        for f in pairs(combatWatched) do
-            if f:IsShown() then
-                ns.Try(f.Hide, f)
-                combatHidden[f] = true
-            end
-        end
-        ns.HidingForCombat = false
-        return
-    end
-    for f in pairs(combatHidden) do
-        combatHidden[f] = nil
-        local restore = combatWatched[f]
-        if not f:IsShown() then
-            if type(restore) == "function" then ns.SafeCall(restore, f) else f:Show() end
-        end
-    end
-end)
 
 -- Recap -> what can't be saved: hidden spells and CC icons. Gone on /reload.
 ns.live = setmetatable({}, { __mode = "k" })
@@ -331,6 +169,7 @@ ev:SetScript("OnEvent", function(self, _, name)
     end
     ns.db.recaps = ns.db.recaps or {}
     ns.db.folded = nil -- an earlier version's folded sections
+    ns.db.toastPinned = nil -- the popup now moves in Edit Mode
     ns.db.rivals = ns.db.rivals or {} -- enemy GUID -> your record in fights no longer saved
     ns.db.attempts = ns.db.attempts or {} -- how the last fights' meter reads went
     -- start again on a new game build: what the game allows may have changed
@@ -351,8 +190,8 @@ ns.COMMANDS = {
     { "/pm test", "Shows a made-up fight" },
     { "/pm test chicken", "Made-up fights that earn the Certified Chicken title. Your saved fights aren't touched" },
     { "/pm toast on, /pm toast off", "Turns the popup on or off" },
-    { "/pm move", "Shows the popup so you can drag it" },
     { "/pm export", "Copies the open fight, or the last one, as JSON" },
+    { "/pm import", "Shows a fight someone shared with you. It isn't saved" },
     { "/pm clear", "Removes all saved fights, rivals and stats" },
     { "/pm meter", "Turns the game's damage meter on, which Postmortem needs" },
     { "/pm diag", "What the game lets the addon see, for bug reports" },
@@ -370,10 +209,10 @@ SlashCmdList.JDRUPOSTMORTEM = function(msg)
     elseif cmd == "toast" then
         ns.db.toast = rest ~= "off"
         ns.Print(ns.db.toast and "popup on." or "popup off. /pm still opens your fights.")
-    elseif cmd == "move" then
-        ns.PlaceToast()
     elseif cmd == "export" then
         ns.ShowExport(ns.ShownFight() or ns.db.recaps[1])
+    elseif cmd == "import" then
+        ns.ShowImport()
     elseif cmd == "diag" then
         if ns.WatchHiddenCasts then ns.WatchHiddenCasts() end -- from now until /reload
         ns.ShowDiag()
