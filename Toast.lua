@@ -419,7 +419,11 @@ local function Sample()
         },
         mySpells = { { id = 6603, amount = 1400 }, { id = 772, amount = 400 } },
         interrupts = 1, ccCount = 0, ccSeconds = 0,
-        deathHits = { { id = 1752, source = "Stabitha Postmort", amount = 410, before = 1.8, hp = 520 }, { id = 6603, source = "Stabitha Postmort", amount = 160, before = 0, hp = 110, overkill = 50 } },
+        deathHits = { -- a crit, an absorbed hit and a mob's, for their notes
+            { id = 8676, source = "Stabitha Postmort", guid = "a", by = "player", class = "ROGUE", amount = 620, before = 3.1, hp = 1210, crit = true },
+            { id = 6603, source = "Mottled Boar", by = "mob", amount = 40, before = 2.4, hp = 590 },
+            { id = 1752, source = "Stabitha Postmort", guid = "a", by = "player", class = "ROGUE", amount = 410, before = 1.8, hp = 520, absorbed = 120 },
+            { id = 6603, source = "Stabitha Postmort", guid = "a", by = "player", class = "ROGUE", amount = 160, before = 0, hp = 110, overkill = 50 } },
         maxHealth = 3600,
     }
     ns.live[recap] = {
@@ -462,11 +466,48 @@ local function Kill(i, name, class, level)
     }
 end
 
--- chicken: add fights that earn "Certified Chicken" by its real rules: 4 of your 6
+-- A few more made-up fights for the list, minutes apart: two duels, a kill with a
+-- healer who never hit you, and a fight nobody died in
+local function Fights()
+    local function enemy(guid, name, class, level, race, total, dealt, spells)
+        return { name = name .. " Postmort", guid = guid, class = class, level = level, race = race,
+            total = total, dealt = dealt, mine = dealt, spells = spells }
+    end
+    local function fight(mins, duration, outcome, enemies, mine)
+        return { when = time() - mins * 60, zone = "Test", duration = duration, outcome = outcome, sample = true,
+            myLevel = 60, interrupts = 0, ccCount = 0, ccSeconds = 0, enemies = enemies, mySpells = mine }
+    end
+    local out = {}
+    local won = fight(10, 31, "fought", { enemy("dw", "Choppa", "WARRIOR", 60, "Orc", 1900, 2400,
+        { { id = 12294, amount = 1100 }, { id = 6603, amount = 800 } }) }, { { id = 6603, amount = 2400 } })
+    won.duel, won.duelWith = "won", "Choppa Postmort"
+    out[#out + 1] = won
+    local lost = fight(20, 18, "fought", { enemy("dl", "Frostina", "MAGE", 60, "Undead", 2700, 900,
+        { { id = 116, amount = 1800 }, { id = 133, amount = 900 } }) }, { { id = 6603, amount = 900 } })
+    lost.duel, lost.duelWith = "lost", "Frostina Postmort"
+    out[#out + 1] = lost
+    local rogue = enemy("kr", "Shivvy", "ROGUE", 59, "Undead", 1300, 2600, { { id = 1752, amount = 1300 } })
+    rogue.dead, rogue.killedByYou, rogue.diedAt = true, true, 21
+    local priest = { name = "Mendy Postmort", guid = "kp", class = "PRIEST", level = 60, race = "Troll", seen = true, spells = {}, total = 0 }
+    local kill = fight(35, 22, "killed", { rogue, priest }, { { id = 6603, amount = 2600 } })
+    kill.victim = rogue.name
+    ns.live[kill] = { casts = {
+        { t = 1, guid = "kr", name = "Shivvy", spell = 1752, kind = "cast" },
+        { t = 8, guid = "kp", name = "Mendy", spell = 2061, kind = "heal" },
+        { t = 14, guid = "kp", name = "Mendy", spell = 2061, kind = "heal" },
+    } }
+    out[#out + 1] = kill
+    out[#out + 1] = fight(60, 14, "fought", { enemy("fh", "Pewpew", "HUNTER", 58, "Tauren", 700, 500,
+        { { id = 3044, amount = 450 }, { id = 75, amount = 250 } }) }, { { id = 6603, amount = 500 } })
+    return out
+end
+
+-- chicken: add fights that earn "Certified Chicken" by its real rules: 4 of your 7
 -- kills are 10+ levels below you. Nothing is saved or removed: they replace the saved
 -- fights in the list until you reload or a real one is saved.
 function ns.Test(chicken)
     ns.samples = { Sample() }
+    for _, recap in ipairs(Fights()) do ns.samples[#ns.samples + 1] = recap end
     if chicken then
         for i, k in ipairs({ { "Tiddles", "MAGE", 42 }, { "Wobbles", "PRIEST", 48 }, { "Smol", "WARLOCK", 40 },
             { "Fairfight", "WARRIOR", 60 }, { "Evenmatch", "HUNTER", 58 } }) do

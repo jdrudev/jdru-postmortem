@@ -190,7 +190,7 @@ end
 
 ns.COMMANDS = {
     { "/postmortem", "Opens or closes your fights (/pm for short)" },
-    { "/pm test", "Shows a made-up fight" },
+    { "/pm test", "Shows a made-up fight, with a few more in your fight list. Your saved fights aren't touched" },
     { "/pm test chicken", "Made-up fights that earn the Certified Chicken title. Your saved fights aren't touched" },
     { "/pm test friend", "Shows a made-up friend dying where you stand" },
     { "/pm toast on, /pm toast off", "Turns the popup on or off" },
