@@ -7,7 +7,7 @@ and templates come from ns.THEME (Core.lua).
 local _, ns = ...
 
 -- A movable window with the game's own frame: f.portrait, f.head and f.sub (two
--- header lines) and a close button
+-- header lines), a close button and the options cog
 function ns.CreatePanel(name, w, h, strata)
     local f = CreateFrame("Frame", name, UIParent, ns.THEME.window)
     f:SetSize(w, h)
@@ -36,6 +36,7 @@ function ns.CreatePanel(name, w, h, strata)
     f:Hide()
     tinsert(UISpecialFrames, name) -- Escape closes it
     ns.HideInCombat(f) -- out of the way in a fight, back afterwards
+    ns.AddOptionsCog(f)
     -- a glow behind the header, in the colour f.Glow is given
     local glow = f:CreateTexture(nil, "BACKGROUND", nil, 2)
     glow:SetPoint("TOPLEFT", 8, -22)

@@ -82,7 +82,7 @@ World of Warcraft\_forever_\Interface\AddOns\
 
 ## Options
 
-Go to **Options > AddOns > Jdru Postmortem** or type `/pm options`.
+Go to **Options > AddOns > Jdru Postmortem**, click the cog at the top of any Postmortem window, or type `/pm options`.
 
 ## Commands
 

@@ -274,6 +274,53 @@ function ns.OpenOptions()
     end
 end
 
+-- The cog every window has (not tooltip-like frames): left of the close button,
+-- or in the top-right corner without one. Opens the options page. Returns it.
+local COG_ATLASES = { "QuestLog-icon-setting", "GM-icon-settings", "mechagon-projects" }
+local COG_FILE = "Interface\\WorldMap\\Gear_64Grey"
+
+local function SetCog(tex)
+    if C_Texture and C_Texture.GetAtlasInfo then
+        for _, atlas in ipairs(COG_ATLASES) do
+            if C_Texture.GetAtlasInfo(atlas) then
+                tex:SetAtlas(atlas)
+                return
+            end
+        end
+    end
+    tex:SetTexture(COG_FILE)
+end
+
+function ns.AddOptionsCog(frame)
+    local cog = CreateFrame("Button", nil, frame)
+    cog:SetSize(16, 16)
+    local close = frame.CloseButton
+    if close then
+        cog:SetPoint("RIGHT", close, "LEFT", -2, 0)
+        cog:SetFrameLevel(close:GetFrameLevel())
+    else
+        cog:SetPoint("TOPRIGHT", -8, -6)
+    end
+    local icon = cog:CreateTexture(nil, "ARTWORK")
+    icon:SetAllPoints()
+    SetCog(icon)
+    local glow = cog:CreateTexture(nil, "HIGHLIGHT")
+    glow:SetAllPoints()
+    SetCog(glow)
+    glow:SetBlendMode("ADD")
+    glow:SetAlpha(0.5)
+    cog:SetScript("OnMouseDown", function() icon:SetPoint("TOPLEFT", 1, -1) end)
+    cog:SetScript("OnMouseUp", function() icon:SetAllPoints() end)
+    cog:SetScript("OnClick", function() ns.OpenOptions() end)
+    cog:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Options")
+        GameTooltip:Show()
+    end)
+    cog:SetScript("OnLeave", GameTooltip_Hide)
+    return cog
+end
+
 local optionsEvents = CreateFrame("Frame")
 ns.RegisterEvents(optionsEvents, "PLAYER_LOGIN")
 optionsEvents:SetScript("OnEvent", function(self)
