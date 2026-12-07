@@ -60,7 +60,7 @@ Keep killing players 10 or more levels below you and you become a **Certified Ch
 
 ### Friends
 
-Friends who have Postmortem too, in-game or on Battle.net, show at the bottom of your stats with their titles. When you log in, Postmortem says hello to your friends online and theirs answer.
+Friends who have Postmortem too, in-game or on Battle.net, show with their titles under the **Friends** bookmark on the right of the fight list. When you log in, Postmortem says hello to your friends online and theirs answer.
 
 When a player kills one of them outside an instance, you get a popup: who killed them, their level and class, and where. Click it for a pin on the map where they died. If you've fought the killer yourself, hover over it for your record. Your own popups come first, and none shows in combat: up to three wait their turn, and one older than two minutes is dropped.
 
@@ -83,7 +83,7 @@ World of Warcraft\_forever_\Interface\AddOns\
 - **After a fight:** click the popup to open the fight, or right-click to dismiss it.
 - **Past fights:** click the minimap button or type `/postmortem`, then click a fight.
 - **In a fight:** press **+** for spells, and click an enemy to show only them. 0.0s in the log is when combat started.
-- **Stats:** press **Stats** in the fight list.
+- **Fights, stats and friends:** the bookmarks on the right of the fight list switch between them.
 - **Move the popup:** open Edit Mode and drag it. **Reset popup position** on the options page puts it back.
 - **The minimap button:** drag it around the edge. Pin it, or hide it, on the options page or from its right-click menu.
 - **More info:** with Jdru ClassCodex installed, clicking a spell opens that class in it.

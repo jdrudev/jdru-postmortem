@@ -758,28 +758,53 @@ local function BuildList()
     f:SetPoint("CENTER", -210, 30)
     f.portrait:SetTexture(ns.AddonIcon())
     f.portrait:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    f.head:SetWidth(LIST_W - 280)
-    f.sub:SetWidth(LIST_W - 280)
+    f.head:SetWidth(LIST_W - 160)
+    f.sub:SetWidth(LIST_W - 160)
     -- someone else's fight, shown but not saved
     local import = ns.CreateButton(f, "Import", 60, function() ns.ShowImport() end)
-    import:SetPoint("TOPRIGHT", -150, -33)
-    local function Tab(text, x, stats)
-        local b = ns.CreateButton(f, text, 64, function()
-            if (f.stats or false) == stats then return end
-            f.stats = stats
+    import:SetPoint("TOPRIGHT", -14, -33)
+    -- the pages: bookmarks down the right edge (Bookmark.lua), the open one lit
+    f.page = "fights"
+    f.tabs = {}
+    local function Tab(i, page, icon, label, hint)
+        local b = ns.CreateBookmark(f, "RIGHT", function()
+            if f.page == page then return end
+            f.page = page
+            f.stats = page == "stats" -- the title's ladder shows only there
             f.ShowTab()
             f.ScrollToTop()
             ns.RefreshWindow()
         end)
-        b:SetPoint("TOPRIGHT", x, -33)
-        return b
-    end
-    f.tabs = { [false] = Tab("Fights", -82, false), [true] = Tab("Stats", -14, true) }
-    -- the open one is lit
-    function f.ShowTab()
-        for stats, b in pairs(f.tabs) do
-            if (f.stats or false) == stats then b:LockHighlight() else b:UnlockHighlight() end
+        b:SetPoint("LEFT", f, "TOPRIGHT", 0, -70 - (i - 1) * 50)
+        b.label, b.hint = label, hint
+        if type(icon) == "table" then -- atlases to try, then a file
+            local found
+            for _, atlas in ipairs(icon) do
+                if not found and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) then
+                    b.icon:SetAtlas(atlas)
+                    found = true
+                end
+            end
+            if not found then b.icon:SetTexture(icon.file) end
+        else
+            b.icon:SetTexture(icon)
         end
+        f.tabs[page] = b
+    end
+    local function Count(n, one, many) return n .. " " .. (n == 1 and one or many) end
+    Tab(1, "fights", ns.ADDON_ICON, "Your fights", function()
+        return #ns.Fights() > 0 and Count(#ns.Fights(), "fight", "fights") .. " saved" or "None yet"
+    end)
+    Tab(2, "stats", "Interface\\Icons\\INV_Scroll_03", "Your stats", function()
+        return ns.MyTitle() or "No fights yet"
+    end)
+    -- the game's Social button, else a square icon of friends
+    Tab(3, "friends", { "UI-HUD-MicroMenu-SocialJournal-Up", file = "Interface\\Icons\\Achievement_GuildPerk_EverybodysFriend" },
+        "Friends with Postmortem", function()
+        return Count(#ns.FriendsWithPostmortem(), "online", "online")
+    end)
+    function f.ShowTab()
+        for page, b in pairs(f.tabs) do b:SetSelected(f.page == page) end
     end
     f.ShowTab()
     -- the title's ladder; clicks and drags go through to the window
@@ -941,6 +966,38 @@ local function SampleNote(y)
     return y + 6
 end
 
+-- A row of the stats or friends page at y. Returns the y below it. icon: a spell ID,
+-- a name, or a class. joke: shown under the label if it's earned.
+local function StatRow(y, icon, label, value, joke)
+    local r
+    r, y = list.pool.Row(y)
+    r:SetHeight(34)
+    y = y + 14
+    r.hl:Hide()
+    if type(icon) == "number" then
+        r.icon:SetTexture(ns.SpellIcon(icon))
+    elseif LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[icon] then
+        ns.SetClassIcon(r.icon, icon)
+    else
+        r.icon:SetTexture("Interface\\Icons\\" .. icon)
+    end
+    r.icon:SetSize(26, 26)
+    r.name:SetFontObject("GameFontNormal")
+    r.name:ClearAllPoints()
+    r.name:SetPoint("LEFT", 40, joke and 7 or 0)
+    r.name:SetWidth(150)
+    r.name:SetText(label)
+    r.sub:ClearAllPoints()
+    r.sub:SetPoint("LEFT", 40, -7)
+    r.sub:SetWidth(200)
+    r.sub:SetText(joke or "")
+    r.value:SetWidth(list.contentWidth - 200)
+    r.value:SetText(value)
+    local c = ns.THEME.copper
+    ns.TintRow(r, c[1], c[2], c[3], 0.15)
+    return y
+end
+
 local function RefreshStats()
     local s = ns.Stats()
     list.title = (s.fights or 0) > 0 and StatsTitle(s) or nil
@@ -948,52 +1005,13 @@ local function RefreshStats()
     list.head:SetText(list.title or "Your stats")
     list.sub:SetText((s.fights or 0) > 0 and Plural(s.fights, "fight", "fights") or "")
     list.Fit(function()
-        local y, r, _ = 0, nil, nil
+        local y, _ = 0, nil
         list.pool.Reset()
         list.pool.SetWidth(list.contentWidth)
-        -- icon: a spell ID, a name, or a class. joke: shown if it's earned.
-        local function add(icon, label, value, joke)
-            r, y = list.pool.Row(y)
-            r:SetHeight(34)
-            y = y + 14
-            r.hl:Hide()
-            if type(icon) == "number" then
-                r.icon:SetTexture(ns.SpellIcon(icon))
-            elseif LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[icon] then
-                ns.SetClassIcon(r.icon, icon)
-            else
-                r.icon:SetTexture("Interface\\Icons\\" .. icon)
-            end
-            r.icon:SetSize(26, 26)
-            r.name:SetFontObject("GameFontNormal")
-            r.name:ClearAllPoints()
-            r.name:SetPoint("LEFT", 40, joke and 7 or 0)
-            r.name:SetWidth(150)
-            r.name:SetText(label)
-            r.sub:ClearAllPoints()
-            r.sub:SetPoint("LEFT", 40, -7)
-            r.sub:SetWidth(200)
-            r.sub:SetText(joke or "")
-            r.value:SetWidth(list.contentWidth - 200)
-            r.value:SetText(value)
-            local c = ns.THEME.copper
-            ns.TintRow(r, c[1], c[2], c[3], 0.15)
-        end
-        -- friends online who have Postmortem, and their titles (Friends.lua)
-        local function friends()
-            _, y = list.pool.Text(y + 6, "GameFontNormal", "Friends with Postmortem")
-            local all = ns.FriendsWithPostmortem()
-            if #all == 0 then
-                _, y = list.pool.Text(y, "GameFontDisableSmall", "None online. Friends who have Postmortem show here with their titles.")
-            end
-            for _, f in ipairs(all) do
-                add(f.class or "Achievement_GuildPerk_EverybodysFriend", "|c" .. ns.ClassHex(f.class) .. f.name .. "|r", ns.FriendTitleText(f))
-            end
-            return y + 6
-        end
+        local function add(...) y = StatRow(y, ...) end
         if not s.fights then
             _, y = list.pool.Text(y, "GameFontHighlight", "No stats yet. Go and fight someone.")
-            return friends()
+            return y + 6
         end
         y = SampleNote(y)
         local function Spell(x) return (x.id and ns.SpellName(x.id) or x.name or "?") .. ", " .. ns.Num(x.amount) end
@@ -1025,20 +1043,40 @@ local function RefreshStats()
         add("Ability_MeleeDamage", "Damage", ns.Num(s.taken or 0) .. " taken, " .. ns.Num(s.dealt or 0) .. " dealt")
         local zone, z = Top(s.zones)
         if zone then add("INV_Misc_Map_01", "Danger zone", zone .. ", " .. Plural(z, "death", "deaths"), z >= 3 and "Maybe take the long way round." or nil) end
-        return friends()
+        return y + 6
     end)
 end
 
--- A friend's title arrived: redraw the stats if they're on show
-function ns.RefreshStatsPage()
-    if list and list:IsShown() and list.stats then RefreshStats() end
+-- Friends online who have Postmortem, and their titles (Friends.lua)
+local function RefreshFriends()
+    local all = ns.FriendsWithPostmortem()
+    list.head:SetText("Friends")
+    list.sub:SetText(#all .. " online with Postmortem")
+    list.Fit(function()
+        local y, _ = 0, nil
+        list.pool.Reset()
+        list.pool.SetWidth(list.contentWidth)
+        if #all == 0 then
+            _, y = list.pool.Text(y, "GameFontHighlight", "None online. Friends show here when they have Postmortem too, in-game or on Battle.net, with their titles.")
+        end
+        for _, f in ipairs(all) do
+            y = StatRow(y, f.class or "Achievement_GuildPerk_EverybodysFriend", "|c" .. ns.ClassHex(f.class) .. f.name .. "|r", ns.FriendTitleText(f))
+        end
+        return y + 6
+    end)
+end
+
+-- A friend's title arrived: redraw the friends if they're on show
+function ns.RefreshFriendsPage()
+    if list and list:IsShown() and list.page == "friends" then RefreshFriends() end
 end
 
 local function RefreshList()
     ns.UpdateChicken() -- a new fight or a clear can change your title
     if not (list and list:IsShown()) then return end
     local y, r, _
-    if list.stats then return RefreshStats() end
+    if list.page == "stats" then return RefreshStats() end
+    if list.page == "friends" then return RefreshFriends() end
     list.head:SetText("Your fights")
     list.sub:SetText(#ns.Fights() > 0 and (#ns.Fights() .. " saved") or "")
     local function add(recap)

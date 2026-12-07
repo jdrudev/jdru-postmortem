@@ -275,7 +275,7 @@ local function OnMessage(text, key, reply)
             greeted[key] = true
             Send(reply, Hello("R"))
         end
-        if ns.RefreshStatsPage then ns.RefreshStatsPage() end
+        if ns.RefreshFriendsPage then ns.RefreshFriendsPage() end
     elseif kind == "D" and known[key] then
         OnDeathAlert(key, p)
     end

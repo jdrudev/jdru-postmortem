@@ -21,6 +21,7 @@ Fight.lua
 Widgets.lua
 Toast.lua
 Minimap.lua
+Bookmark.lua
 Window.lua
 Friends.lua
 Export.lua
