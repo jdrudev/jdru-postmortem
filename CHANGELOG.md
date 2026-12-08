@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 (beta)
+
+- **Richer death log:** each of your last hits names who landed it in their class colour, and marks crits, crushing and glancing blows, what was absorbed, blocked or resisted, damage over time, and hits from mobs. Falling damage has its own icon. Your killer is matched more reliably.
+- **Duels:** a duel shows as **Won duel** or **Lost duel** in your fights, the popup and your record against that player, with a Duels row on the stats page. Duels don't count as kills or deaths, so they don't change your title.
+- **Seen, no damage:** an enemy who cast, buffed or healed near you without doing any damage either way, like a healer keeping your attacker up, is listed in the fight.
+- **Enemy nameplates:** with them off, most enemy casts are missed. Your fights, the fight window and the options page now say so, with a **Turn on** button, or type `/pm nameplates`.
+- **`/pm test`** fills your fight list with a few made-up fights: a duel won, a duel lost, a kill with a healer standing by, and a fight nobody died in.
+
 ## 0.3.0 (beta)
 
 - **Bookmarks:** Fights, Stats and the new Friends page are bookmarks on the right of the fight list, like the spellbook's.
